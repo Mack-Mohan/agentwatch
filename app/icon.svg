@@ -1,6 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#1c1c1e"/>
-  <circle cx="512" cy="512" r="250" fill="none" stroke="#30d158" stroke-width="56" opacity="0.35"/>
-  <circle cx="512" cy="512" r="130" fill="#30d158"/>
-  <circle cx="780" cy="260" r="70" fill="#ff9f0a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- AgentWatch app icon. macOS grid: 824px tile centred on a 1024 canvas. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#243049"/>
+      <stop offset="1" stop-color="#0c111c"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="0.42" cy="0.36" r="0.75">
+      <stop offset="0" stop-color="#6fb1ff"/>
+      <stop offset="0.55" stop-color="#338ced"/>
+      <stop offset="1" stop-color="#1a4f9c"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#338ced" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#338ced" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+    <clipPath id="eye">
+      <path d="M232 512 C 330 352, 432 300, 512 300 C 592 300, 694 352, 792 512 C 694 672, 592 724, 512 724 C 432 724, 330 672, 232 512 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- tile -->
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  </g>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+
+  <!-- soft glow behind the eye -->
+  <circle cx="512" cy="512" r="300" fill="url(#glow)"/>
+
+  <!-- eye white + iris, clipped to the almond -->
+  <g clip-path="url(#eye)">
+    <rect x="200" y="280" width="624" height="464" fill="#eef3fb"/>
+    <circle cx="512" cy="512" r="168" fill="url(#iris)"/>
+    <circle cx="512" cy="512" r="168" fill="none" stroke="#0c2a55" stroke-opacity="0.35" stroke-width="10"/>
+    <!-- pulse line across the iris: health monitor -->
+    <path d="M344 520 H 430 L 462 452 L 504 600 L 548 412 L 584 536 L 608 520 H 680"
+          fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- eye outline -->
+  <path d="M232 512 C 330 352, 432 300, 512 300 C 592 300, 694 352, 792 512 C 694 672, 592 724, 512 724 C 432 724, 330 672, 232 512 Z"
+        fill="none" stroke="#eef3fb" stroke-width="34" stroke-linejoin="round"/>
+
+  <!-- status dot: an agent waiting on you -->
+  <circle cx="770" cy="254" r="58" fill="#e76624"/>
+  <circle cx="770" cy="254" r="58" fill="none" stroke="#0c111c" stroke-width="14"/>
 </svg>
