@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44">
+  <!-- Menu-bar template icon (black + alpha; macOS tints it). Eye outline with a pulse line. -->
+  <path d="M3 22 C 9 12, 15 9, 22 9 C 29 9, 35 12, 41 22 C 35 32, 29 35, 22 35 C 15 35, 9 32, 3 22 Z" fill="none" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="M10 22.5 H16 L18.5 17.5 L22 29 L25.5 14 L28 22.5 H34" fill="none" stroke="#000" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

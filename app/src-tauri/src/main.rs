@@ -2,7 +2,9 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
-use tauri::{Manager, PhysicalPosition};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, PhysicalPosition, Wry};
 
 /// Minimal HTTP/1.0 request to agentwatchd over a plain socket (no CORS, no extra crates).
 fn daemon(method: &str, path: &str, body: &str) -> Result<String, String> {
@@ -106,6 +108,152 @@ fn notify(title: String, body: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+// ---------------------------------------------------------------- menu bar
+
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn toggle_window(app: &AppHandle) {
+    match app.get_webview_window("main") {
+        Some(w) if w.is_visible().unwrap_or(false) => { let _ = w.hide(); }
+        Some(_) => show_window(app),
+        None => {}
+    }
+}
+
+fn clip(s: &str, n: usize) -> String {
+    let s = s.trim();
+    if s.chars().count() <= n { s.to_string() } else { format!("{}…", s.chars().take(n - 1).collect::<String>()) }
+}
+
+fn fmt_left(secs: i64) -> String {
+    if secs <= 0 { return "now".into(); }
+    let (d, h, m) = (secs / 86400, secs % 86400 / 3600, secs % 3600 / 60);
+    if d > 0 { format!("{d}d {h}h") } else if h > 0 { format!("{h}h {m}m") } else { format!("{m}m") }
+}
+
+/// One line per agent for the menu: glyph, name, what it's doing.
+fn agent_line(x: &serde_json::Value, name: &str, indent: &str) -> String {
+    let st = x["status"].as_str().unwrap_or("");
+    let bad = x["health"]["level"].as_str() == Some("bad");
+    let glyph = match st {
+        "waiting" => "◐",
+        "running" if bad => "⚠",
+        "running" => "●",
+        "stopping" => "■",
+        "error" => "✗",
+        "done" => "✓",
+        _ => "○",
+    };
+    let doing = match st {
+        "waiting" => format!("needs you: {}", x["waiting"].as_str().unwrap_or("")),
+        "running" | "stopping" => {
+            let base = format!("{} {}", x["verb"].as_str().unwrap_or(""), x["target"].as_str().unwrap_or(""));
+            match x["health"]["label"].as_str() { Some(l) if !l.is_empty() => format!("{l} · {base}"), _ => base }
+        }
+        "" => String::new(),
+        other => other.to_string(),
+    };
+    format!("{indent}{glyph}  {}  —  {}", clip(name, 28), clip(&doing, 48))
+}
+
+struct Snap { title: String, lines: Vec<String>, limits: Vec<String> }
+
+fn snapshot() -> Snap {
+    let v: serde_json::Value = match daemon("GET", "/state", "").ok().and_then(|b| serde_json::from_str(&b).ok()) {
+        Some(v) => v,
+        None => return Snap { title: "–".into(), lines: vec!["Daemon not running".into()], limits: vec![] },
+    };
+    let n = |k: &str| v[k].as_u64().unwrap_or(0);
+    let mut t = vec![];
+    if n("waiting") > 0 { t.push(format!("◐{}", n("waiting"))); }
+    if n("unhealthy") > 0 { t.push(format!("⚠{}", n("unhealthy"))); }
+    if n("running") > 0 { t.push(format!("●{}", n("running"))); }
+
+    let mut lines = vec![];
+    for s in v["sessions"].as_array().into_iter().flatten() {
+        let name = s["alias"].as_str().filter(|a| !a.is_empty()).or(s["project"].as_str()).unwrap_or("session");
+        lines.push(agent_line(s, name, ""));
+        for a in s["agents"].as_array().into_iter().flatten() {
+            if matches!(a["status"].as_str(), Some("running" | "waiting" | "stopping")) {
+                let an = a["alias"].as_str().filter(|x| !x.is_empty()).or(a["type"].as_str()).unwrap_or("agent");
+                lines.push(agent_line(a, an, "      "));
+            }
+        }
+    }
+    if lines.is_empty() { lines.push("No Claude Code sessions".into()); }
+
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let mut limits = vec![];
+    for (key, label) in [("five_hour", "5-hour limit"), ("seven_day", "Weekly limit")] {
+        let l = &v["limits"][key];
+        if let Some(p) = l["pct"].as_f64() {
+            let reset = l["resets_at"].as_i64().map(|r| format!(" · resets in {}", fmt_left(r - now))).unwrap_or_default();
+            limits.push(format!("{label}: {p:.0}%{reset}"));
+        }
+    }
+    Snap { title: t.join(" "), lines, limits }
+}
+
+fn build_menu(app: &AppHandle, snap: &Snap, visible: bool) -> tauri::Result<Menu<Wry>> {
+    let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = vec![];
+    items.push(Box::new(MenuItem::with_id(app, "toggle", if visible { "Hide Window" } else { "Show Window" }, true, None::<&str>)?));
+    items.push(Box::new(PredefinedMenuItem::separator(app)?));
+    for (i, l) in snap.lines.iter().take(20).enumerate() {
+        items.push(Box::new(MenuItem::with_id(app, format!("agent-{i}"), l, true, None::<&str>)?));
+    }
+    if !snap.limits.is_empty() {
+        items.push(Box::new(PredefinedMenuItem::separator(app)?));
+        for (i, l) in snap.limits.iter().enumerate() {
+            items.push(Box::new(MenuItem::with_id(app, format!("limit-{i}"), l, false, None::<&str>)?));
+        }
+    }
+    items.push(Box::new(PredefinedMenuItem::separator(app)?));
+    items.push(Box::new(PredefinedMenuItem::quit(app, Some("Quit AgentWatch"))?));
+    let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|b| b.as_ref()).collect();
+    Menu::with_items(app, &refs)
+}
+
+/// Menu-bar item: eye glyph + counts (◐ needs you, ⚠ stuck, ● running); menu lists every agent.
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let snap = snapshot();
+    let tray = TrayIconBuilder::with_id("agentwatch")
+        .icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        .title(&snap.title)
+        .tooltip("AgentWatch")
+        .menu(&build_menu(app, &snap, true)?)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, ev| {
+            let id = ev.id().as_ref();
+            if id == "toggle" { toggle_window(app) } else if id.starts_with("agent-") { show_window(app) }
+        })
+        .build(app)?;
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let snap = snapshot();
+            let visible = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
+            let sig = format!("{}|{}|{}|{visible}", snap.title, snap.lines.join("\n"), snap.limits.join("\n"));
+            if sig == last { continue; }
+            last = sig;
+            let (h, tray) = (handle.clone(), tray.clone());
+            let _ = handle.run_on_main_thread(move || {
+                let _ = tray.set_title(Some(&snap.title));
+                if let Ok(m) = build_menu(&h, &snap, visible) { let _ = tray.set_menu(Some(m)); }
+            });
+        }
+    });
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -136,6 +284,7 @@ fn main() {
                     let _ = w.set_position(PhysicalPosition::new(x, y));
                 }
             }
+            setup_tray(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename])
@@ -145,11 +294,7 @@ fn main() {
             // Clicking the Dock icon brings the window back.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.unminimize();
-                    let _ = w.set_focus();
-                }
+                show_window(app);
             }
             #[cfg(not(target_os = "macos"))]
             let _ = (app, event);

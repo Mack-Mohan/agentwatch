@@ -602,7 +602,7 @@ async function poll() {
   render();
 }
 
-$("close").onclick = () => win.close();
+$("close").onclick = () => win.hide(); // reopen from the menu-bar icon or the Dock; quit with ⌘Q
 function applyGlass() {
   document.body.classList.toggle("glass", glass);
   $("glass").setAttribute("aria-pressed", String(glass));
