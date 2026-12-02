@@ -1,4 +1,8 @@
-# AgentWatch
+<p align="center">
+  <img src="app/src-tauri/icons/128x128@2x.png" width="128" height="128" alt="AgentWatch icon: an eye with a heartbeat line across the iris">
+</p>
+
+<h1 align="center">AgentWatch</h1>
 
 A small always-on-top macOS window that shows every running **Claude Code** session and subagent: what each one is doing right now, how long it has been at it, whether it looks stuck, and how many tokens it is using. You can also stop an agent from the window.
 
