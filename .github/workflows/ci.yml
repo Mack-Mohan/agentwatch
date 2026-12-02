@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  scripts:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python compiles (system python3)
+        run: /usr/bin/python3 -m py_compile daemon/agentwatchd.py scripts/configure_claude.py extras/swiftbar/agentwatch.2s.py
+      - name: Shell syntax
+        run: for f in hooks/*.sh scripts/*.sh; do sh -n "$f"; done
+      - name: settings.json merge is idempotent and reversible
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME/.claude"
+          echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}' > "$HOME/.claude/settings.json"
+          python3 scripts/configure_claude.py install
+          python3 scripts/configure_claude.py install
+          test "$(grep -c agentwatch/gate.sh "$HOME/.claude/settings.json")" = 1
+          python3 scripts/configure_claude.py uninstall
+          python3 -c "import json,os;d=json.load(open(os.path.expanduser('~/.claude/settings.json')));assert d=={'model':'opus','hooks':{'Stop':[{'hooks':[{'type':'command','command':'echo mine'}]}]}},d"
+
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: cargo check
+        working-directory: app/src-tauri
+        run: cargo check --locked

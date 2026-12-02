@@ -1,0 +1,15 @@
+# build output
+app/node_modules/
+app/src-tauri/target/
+app/src-tauri/gen/
+
+# runtime data (lives in ~/.claude/agentwatch, but never commit it if copied here)
+events.log*
+state.pickle
+last_statusline.json
+daemon.err
+*.bak-agentwatch*
+
+.DS_Store
+__pycache__/
+*.pyc
