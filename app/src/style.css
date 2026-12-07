@@ -520,6 +520,41 @@ input.rename::placeholder { color: var(--fg-3); }
 .theme-naruto #list::-webkit-scrollbar-thumb { background: rgba(255, 138, 61, 0.45); }
 .theme-naruto .nfx-watermark { opacity: 0.12; }
 
+/* ── Naruto mode: lighter, easy orange (overrides the darker pass above) ── */
+.theme-naruto {
+  --fg-2: rgba(255, 248, 240, 0.92);
+  --fg-3: rgba(255, 240, 225, 0.80);
+  --track: rgba(60, 20, 0, 0.30);
+  --line: rgba(255, 255, 255, 0.18);
+  --hover: rgba(255, 255, 255, 0.14);
+}
+.theme-naruto #panel {
+  background:
+    radial-gradient(120% 70% at 85% 0%, rgba(255, 196, 120, 0.55), transparent 60%),
+    linear-gradient(180deg, rgba(226, 112, 40, var(--panel-alpha, 0.97)), rgba(196, 88, 30, var(--panel-alpha, 0.97)));
+  border-color: rgba(255, 210, 160, 0.7);
+}
+.glass.theme-naruto #panel { --panel-alpha: 0.7; }
+.theme-naruto #bar { background: rgba(255, 255, 255, 0.10); }
+.theme-naruto #usage { border-bottom-color: rgba(255, 255, 255, 0.22); }
+.theme-naruto .gauge .lbl, .theme-naruto .totals, .theme-naruto .spend .hdr, .theme-naruto .finished > button { color: rgba(255, 245, 235, 0.9); }
+.theme-naruto .totals b, .theme-naruto .gauge .val { color: #fff; }
+.theme-naruto .chip.run { color: #ffd29a; background: rgba(70, 25, 0, 0.55); }
+.theme-naruto .chip.idle { color: #fff; background: rgba(70, 25, 0, 0.35); }
+/* cards: soft brown glass on the orange so text stays readable */
+.theme-naruto .card { background: rgba(70, 25, 0, 0.30); box-shadow: inset 0 0 0 1px rgba(255, 230, 200, 0.18); }
+.theme-naruto .sub { background: rgba(60, 20, 0, 0.30); }
+.theme-naruto .card.st-idle { background: rgba(70, 25, 0, 0.20); }
+.theme-naruto .card.st-running { box-shadow: inset 0 0 0 1px rgba(255, 230, 200, 0.22), 0 0 14px -4px rgba(255, 220, 120, 0.7); }
+.theme-naruto .prompt { color: rgba(255, 240, 225, 0.78); }
+.theme-naruto .tag.idle { color: rgba(255, 245, 235, 0.85); }
+.theme-naruto .nfx-watermark svg { stroke: #fff; }
+.theme-naruto .nfx-watermark { opacity: 0.12; }
+.theme-naruto button.icon { color: rgba(255, 245, 235, 0.85); }
+.theme-naruto .spark polyline { stroke: #fff; }
+.theme-naruto .spark .area { fill: rgba(255, 255, 255, 0.18); }
+.theme-naruto .nfx-ramen { background: rgba(70, 25, 0, 0.28); color: #fff; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
