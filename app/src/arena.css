@@ -58,21 +58,35 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; w
 .poof b { position: absolute; inset: 0; display: grid; place-items: center; font: 900 20px -apple-system, sans-serif; color: #fff; -webkit-text-stroke: 1px #3a1600; }
 @keyframes poof { 0% { opacity: 0; transform: translateX(-50%) scale(.3); } 20% { opacity: 1; transform: translateX(-50%) scale(1.15); } 100% { opacity: 0; transform: translateX(-50%) scale(1.6) translateY(-16px); } }
 
-/* ── scene playlist (your fight GIFs) ───────── */
-#scenes { position: absolute; right: 90px; bottom: 0; width: 560px; height: 240px; display: none; }
+/* ── scene playlist (your fight GIFs and duels) ── */
+#scenes { position: absolute; right: 90px; bottom: 0; width: 600px; height: 240px; display: none; }
 .has-scenes #scenes { display: block; }
 .has-scenes #ring { display: none; }          /* your scenes replace the stand-in ninjas */
-#scenes img {
-  position: absolute; right: 0; bottom: 0; max-width: 100%; max-height: 100%; height: 240px; width: auto;
-  object-fit: contain; object-position: right bottom; image-rendering: pixelated;
-  opacity: 0; transform: translateY(8px) scale(.98); transition: opacity 1.2s ease, transform 1.2s ease;
+.slide { position: absolute; inset: 0; opacity: 0; transform: translateY(8px) scale(.98); transition: opacity 1.2s ease, transform 1.2s ease; }
+.slide.on { opacity: 1; transform: none; }
+.slide img {
+  position: absolute; bottom: 0; image-rendering: pixelated;
   filter: drop-shadow(0 0 6px rgba(255, 138, 61, .55)) drop-shadow(0 3px 4px rgba(0, 0, 0, .6));
 }
-#scenes img.on { opacity: 1; transform: none; }
-#scenes .mark { left: auto; right: 160px; top: 40px; }
+.slide.scene img { right: 0; height: 240px; max-width: 100%; object-fit: contain; object-position: right bottom; }
+/* duel: two fighters face to face, lunging in and clashing */
+.slide.duel .fl, .slide.duel .fr { position: absolute; bottom: 0; }
+.slide.duel .fl { left: 0; }
+.slide.duel .fr { right: 20px; }
+.slide.duel img { position: static; display: block; transform: scale(var(--z, 1)); }
+.slide.duel .fl img { transform-origin: left bottom; filter: drop-shadow(0 0 8px rgba(255, 60, 30, .8)) drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+.slide.duel .fr img { transform-origin: right bottom; filter: drop-shadow(0 0 8px rgba(79, 125, 255, .9)) drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+.fight .slide.duel .fl { animation: duel-l var(--speed) cubic-bezier(.5, 0, .3, 1) infinite; }
+.fight .slide.duel .fr { animation: duel-r var(--speed) cubic-bezier(.5, 0, .3, 1) infinite; }
+@keyframes duel-l { 0%, 20% { transform: none; } 46% { transform: translateX(70px) translateY(-8px); } 54% { transform: translateX(58px); } 85%, 100% { transform: none; } }
+@keyframes duel-r { 0%, 20% { transform: none; } 46% { transform: translateX(-70px) translateY(-8px); } 54% { transform: translateX(-58px); } 85%, 100% { transform: none; } }
+.slide.duel .clash { left: 50%; bottom: 70px; }
+.fight .slide.duel .clash::before { animation: flash var(--speed) ease-out infinite; }
+.fight .slide.duel .clash i { animation: spark var(--speed) ease-out infinite; }
+#scenes .mark { left: auto; right: 160px; top: 30px; z-index: 2; }
 .waiting #scenes .mark { opacity: 1; animation: hop .9s ease-in-out infinite; }
-.waiting #scenes img.on { filter: drop-shadow(0 0 10px rgba(255, 207, 64, .9)) grayscale(.3); }
-.idle #scenes img.on { animation: breathe 2.8s ease-in-out infinite; }
+.waiting .slide.on img { filter: drop-shadow(0 0 10px rgba(255, 207, 64, .9)) grayscale(.3); }
+.idle .slide.on img { animation: breathe 2.8s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }

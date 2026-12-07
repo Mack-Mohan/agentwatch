@@ -21,47 +21,58 @@ const NINJA = (scarf, flip) => `<svg viewBox="0 0 60 90" ${flip ? 'style="transf
 
 let state = null, prev = new Map(), primed = false;
 
-// ── scene playlist: your fight GIFs, crossfading in rotation ──────────
+// ── scene playlist: your fight GIFs and duels, crossfading in rotation ──
 const scenesEl = document.getElementById("scenes");
-const imgA = scenesEl.querySelector("img.a"), imgB = scenesEl.querySelector("img.b");
-let scenes = [], idleScene = null, sceneIdx = -1, front = imgA, shown = null, lastSwap = 0;
+let scenes = [], idleScene = null, sceneIdx = -1, current = null, shownKey = null, lastSwap = 0;
 const ROTATE_MS = 16000;
 
 async function loadScenes() {
   let list = [];
   try { list = (await invoke("arena_scenes", { theme: "naruto" })) || []; } catch {}
   if (list.length !== scenes.length) order = [];   // files added/removed: reshuffle
-  scenes = list;
+  scenes = list.filter((x) => x && (x.kind === "scene" || x.kind === "duel"));
   try {
     const u = await invoke("load_image", { theme: "naruto", slot: "arena-idle" });
-    idleScene = typeof u === "string" && u.startsWith("data:image/") ? u : null;
+    idleScene = typeof u === "string" && u.startsWith("data:image/") ? { kind: "scene", url: u, idle: true } : null;
   } catch { idleScene = null; }
   document.body.classList.toggle("has-scenes", scenes.length > 0);
 }
 
-// Crossfade to a new image (the two <img>s swap roles). Doesn't rely on the load event,
-// which never fires when an <img> gets the same src it already had.
-function show(url) {
-  if (!url || url === shown) return;
-  const back = front === imgA ? imgB : imgA;
-  shown = url;
+function img(url, cls) { const i = document.createElement("img"); i.src = url; i.alt = ""; if (cls) i.className = cls; return i; }
+
+// Each scene is its own slide: the new one fades in, the old one fades out and is removed.
+function show(entry, key) {
+  if (!entry || key === shownKey) return;
+  shownKey = key;
   lastSwap = Date.now();
-  back.removeAttribute("src");
-  back.src = url;
-  const swap = () => {
-    if (shown !== url) return;                  // a newer scene was requested meanwhile
-    back.classList.add("on");
-    front.classList.remove("on");
-    front = back;
-  };
-  let done = false;
-  const go = () => { if (!done) { done = true; swap(); } };
-  back.onload = go; back.onerror = go;
-  if (back.decode) back.decode().then(go, go);
-  setTimeout(go, 500);                          // never wait on events that may not come
+  const slide = document.createElement("div");
+  slide.className = `slide ${entry.kind}`;
+  if (entry.kind === "duel") {
+    const sparks = document.createElement("div");
+    sparks.className = "clash";
+    for (let i = 0; i < 6; i++) sparks.append(document.createElement("i"));
+    // each fighter: a positioned box (animated) holding a scaled image
+    const fighter = (url, cls, z) => {
+      const box = document.createElement("div");
+      box.className = cls;
+      const i = img(url);
+      if (z) i.style.setProperty("--z", String(z));
+      box.append(i);
+      return box;
+    };
+    slide.append(fighter(entry.left, "fl", entry.zoomLeft), sparks, fighter(entry.right, "fr", entry.zoomRight));
+  } else {
+    slide.append(img(entry.url));
+  }
+  scenesEl.append(slide);
+  void slide.offsetWidth;            // commit the start state, then fade in
+  slide.classList.add("on");
+  const old = current;
+  current = slide;
+  if (old) { old.classList.remove("on"); setTimeout(() => old.remove(), 1300); }
 }
 
-// Shuffled playlist: every fight plays once per round, never the same one twice in a row.
+// Shuffled playlist: every entry plays once per round, never the same one twice in a row.
 let order = [];
 function nextScene() {
   if (!scenes.length) return;
@@ -71,14 +82,13 @@ function nextScene() {
     if (order.length > 1 && order[0] === sceneIdx) order.push(order.shift());
   }
   sceneIdx = order.shift();
-  show(scenes[sceneIdx]);
+  show(scenes[sceneIdx], `s${sceneIdx}`);
 }
 
 function driveScenes(mode) {
   if (!scenes.length) return;
-  if (mode === "idle" && idleScene) { show(idleScene); return; }
-  // fighting (or waiting): rotate through the fights
-  if (shown === idleScene || shown === null || Date.now() - lastSwap > ROTATE_MS) nextScene();
+  if (mode === "idle" && idleScene) { show(idleScene, "idle"); return; }
+  if (shownKey === "idle" || shownKey === null || Date.now() - lastSwap > ROTATE_MS) nextScene();
 }
 
 async function loadFighters() {

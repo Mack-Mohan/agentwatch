@@ -185,6 +185,10 @@ Click the swirl button in the header to switch it on. Everything maps to the Nar
 
 The stand-ins are simple original ninjas. Add your own transparent GIFs or PNGs as `arena-left.*`, facing right, and `arena-right.*`, facing left.
 
+**Arena playlist.** Put fight GIFs (transparent backgrounds look best) in `themes/naruto/images/arena/`. While agents work they crossfade every 16 s in shuffled order, and `arena-idle.*` shows when nothing runs.
+
+**Duels.** A sub-folder with `left.*` and `right.*` becomes a duel: the two fighters face each other, lunge in and clash with sparks. An optional `duel.json` such as `{"zoomLeft": 1.4, "zoomRight": 0.85}` matches their pixel scales.
+
 AgentWatch ships no character art. Images stay on your machine.
 
 **Wording.** Any label can be overridden with `~/.claude/agentwatch/themes/naruto/theme.json`. The keys are the ones in `app/src/themes.js`:

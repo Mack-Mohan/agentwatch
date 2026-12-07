@@ -177,21 +177,40 @@ fn load_image(theme: String, slot: String) -> Option<String> {
     None
 }
 
-/// Every image in themes/<theme>/images/arena/ (sorted by name, max 16, 3 MB each), as
-/// data: URLs: the arena's rotating playlist of fight scenes. Your own files only.
+fn data_url(f: &std::path::Path) -> Option<String> {
+    let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let mime = match ext.as_str() { "gif" => "image/gif", "png" => "image/png", "webp" => "image/webp", "jpg" | "jpeg" => "image/jpeg", _ => return None };
+    let meta = std::fs::metadata(f).ok()?;
+    if !meta.is_file() || meta.len() > 3 * 1024 * 1024 { return None; }
+    Some(format!("data:{mime};base64,{}", base64(&std::fs::read(f).ok()?)))
+}
+
+/// The arena playlist from themes/<theme>/images/arena/ (sorted, max 16 entries):
+/// an image file is a whole fight scene; a folder with left.* and right.* is a duel
+/// (two fighters placed face to face). Your own files only.
 #[tauri::command]
-fn arena_scenes(theme: String) -> Vec<String> {
+fn arena_scenes(theme: String) -> Vec<serde_json::Value> {
     let Some(dir) = theme_dir(&theme).map(|d| d.join("images").join("arena")) else { return vec![] };
     let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
-    let mut files: Vec<std::path::PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect();
-    files.sort();
+    let mut paths: Vec<std::path::PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    paths.sort();
+    let pick = |d: &std::path::Path, stem: &str| -> Option<String> {
+        ["gif", "png", "webp", "jpg", "jpeg"].iter().find_map(|e| data_url(&d.join(format!("{stem}.{e}"))))
+    };
     let mut out = vec![];
-    for f in files {
-        let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        let mime = match ext.as_str() { "gif" => "image/gif", "png" => "image/png", "webp" => "image/webp", "jpg" | "jpeg" => "image/jpeg", _ => continue };
-        let Ok(meta) = std::fs::metadata(&f) else { continue };
-        if meta.len() > 3 * 1024 * 1024 { continue; }
-        if let Ok(bytes) = std::fs::read(&f) { out.push(format!("data:{mime};base64,{}", base64(&bytes))); }
+    for p in paths {
+        if p.is_dir() {
+            if let (Some(l), Some(r)) = (pick(&p, "left"), pick(&p, "right")) {
+                // optional duel.json: {"zoomLeft": 1.6, "zoomRight": 0.9} to match sprite scales
+                let cfg: serde_json::Value = std::fs::read_to_string(p.join("duel.json")).ok()
+                    .and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::json!({}));
+                let z = |k: &str| cfg[k].as_f64().filter(|v| *v > 0.2 && *v < 4.0);
+                out.push(serde_json::json!({ "kind": "duel", "left": l, "right": r,
+                    "zoomLeft": z("zoomLeft"), "zoomRight": z("zoomRight") }));
+            }
+        } else if let Some(u) = data_url(&p) {
+            out.push(serde_json::json!({ "kind": "scene", "url": u }));
+        }
         if out.len() >= 16 { break; }
     }
     out
