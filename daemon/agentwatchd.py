@@ -136,6 +136,20 @@ def add_agent(s, aid, atype, desc=""):
     return a
 
 
+def finish_agent(a, transcript=None):
+    """Mark a subagent finished (idempotent)."""
+    if a["status"] != "done":
+        a.update(status="done", ended=now(), tool="", kind="", target="", stop=None, waiting="")
+        a["open"].clear()
+    if transcript:
+        a["transcript"] = transcript
+
+
+# Tools a subagent calls to hand its result back and end its turn. Newer Claude Code
+# versions end some subagents this way and send no SubagentStop for them.
+HANDBACK_TOOLS = {"SubagentHandback"}
+
+
 def agent_transcript(s, aid):
     base = s.get("transcript") or ""
     if not base.endswith(".jsonl"):
@@ -233,6 +247,14 @@ def handle(ev):
             t["errors"] += 1
             t["last_error"] = now()
             beat(t, "error")
+        tool = ev.get("tool_name") or ""
+        if t is not s and tool in HANDBACK_TOOLS:
+            finish_agent(t)
+        elif t is s and tool in AGENT_TOOLS:
+            # A foreground subagent is over once its Agent call returns to the parent.
+            for a in s["agents"].values():
+                if a.get("tool_use_id") == ev.get("tool_use_id") and not a["background"]:
+                    finish_agent(a)
     elif name == "PermissionRequest":
         t = target_for(s, ev)
         msg = "permission: %s %s" % (tool_label(ev.get("tool_name") or "?"),
@@ -264,10 +286,7 @@ def handle(ev):
         aid = ev.get("agent_id")
         a = s["agents"].get(aid) if aid else None
         if a:
-            a.update(status="done", ended=now(), tool="", kind="", target="", stop=None, waiting="")
-            a["open"].clear()
-            if ev.get("agent_transcript_path"):
-                a["transcript"] = ev["agent_transcript_path"]
+            finish_agent(a, ev.get("agent_transcript_path"))
     elif name == "Stop":
         s.update(status="idle", tool="", kind="", target="", waiting="", stop=None)
         s["open"].clear()
@@ -389,7 +408,7 @@ def scanner():
                                             or now() - (a["ended"] or 0) < 10):
                         jobs.append(a["transcript"])
             needs_meta = [(a, a["transcript"]) for s in sessions.values() for a in s["agents"].values()
-                          if a["transcript"] and not a.get("meta_done")]
+                          if a["transcript"] and (not a.get("meta_done") or a["status"] != "done")]
         for p in jobs:
             try:
                 scan_file(p)
@@ -399,7 +418,12 @@ def scanner():
             m = read_meta(p)
             if m:
                 with lock:
+                    if m.get("finished"):
+                        finish_agent(a)
+                    if a.get("meta_done"):
+                        continue
                     a["meta_done"] = True
+                    a["tool_use_id"] = m.get("toolUseId")
                     if m.get("description") and not a["description"]:
                         a["description"] = trunc(m["description"], 60)
                     if m.get("agentType") and a["type"] in ("agent", ""):
