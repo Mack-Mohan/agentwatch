@@ -23,6 +23,7 @@ const THEMES = {
     sounds: false,
     ranks: null,
     icons: {},
+    fx: null,
   },
 
   naruto: {
@@ -47,7 +48,17 @@ const THEMES = {
       dispel: "{who} dispelled: knowledge returned",
       complete: "{who}: mission complete",
     },
-    sounds: true,          // events: wait, stuck, dispel, complete, stop
+    sounds: true,          // events: spawn, wait, stuck, dispel, complete, stop, hello
+    // Big moments (Naruto mode animations). Short phrases only.
+    fx: {
+      spawn: "影分身の術! Shadow Clone Jutsu!",
+      wait: "We need you, Hokage!",
+      bubble: "We need you, Hokage! 🙏",
+      complete: "Believe it! Mission complete",
+      hello: "Naruto mode, dattebayo!",
+      ramen: "The village is at peace. Ramen break 🍜",
+      cloneTag: "影分身",
+    },
     // Mission rank by session cost (USD): first threshold it meets.
     ranks: [[20, "S"], [5, "A"], [2, "B"], [0.5, "C"], [0, "D"]],
     // Original line icons (16×16 viewBox, stroked).

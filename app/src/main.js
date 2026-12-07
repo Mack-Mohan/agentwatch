@@ -151,6 +151,7 @@ function stopButton(sid, aid, status) {
     if ((confirmUntil.get(key) || 0) > Date.now()) {
       confirmUntil.delete(key);
       sound("stop");
+      if (theme.fx) NarutoFX.kai(aid || sid);
       invoke("stop_agent", { sessionId: sid, agentId: aid, cancel: false }).finally(poll);
     } else {
       confirmUntil.set(key, Date.now() + 3000);
@@ -361,6 +362,7 @@ function card(x, { sid, aid, isSub }) {
     const label = x.alias || x.type;
     const subt = x.alias ? `${x.type} · ${x.description || ""}` : x.description || "";
     tg.append(sw);
+    if (theme.fx?.cloneTag) tg.append(el("span", "clone-tag", theme.fx.cloneTag));
     if (!isEditing) tg.append(el("span", "title", label), el("span", "subtitle", subt));
     tg.setAttribute("aria-label", `${label} subagent ${subt}, ${x.status}`);
   } else {
@@ -391,6 +393,7 @@ function card(x, { sid, aid, isSub }) {
     head.append(tg, right);
   }
   c.append(head);
+  if (theme.fx?.bubble && x.status === "waiting") c.append(el("div", "nfx-bubble", theme.fx.bubble));
 
   // headline
   const d = doing(x);
@@ -549,6 +552,8 @@ function render(force = false) {
     return;
   }
   const focusKey = document.activeElement?.dataset?.key;
+  // Looping animations on re-created elements start at a shared clock, so they don't restart every second.
+  document.body.style.setProperty("--ph", `${(performance.now() / 1000).toFixed(2)}s`);
   document.body.classList.toggle("compact", compact);
   $("pin").setAttribute("aria-pressed", String(pinned));
   $("compact").setAttribute("aria-pressed", String(compact));
@@ -561,7 +566,9 @@ function render(force = false) {
   } else if (state) {
     panel.classList.toggle("alert", state.waiting > 0);
     usage.replaceChildren(...gauges(state));
-    list.replaceChildren(...(state.sessions.length ? state.sessions.map(sessionCard) : [el("div", "empty", theme.empty)]));
+    const items = state.sessions.length ? state.sessions.map(sessionCard) : [el("div", "empty", theme.empty)];
+    if (theme.fx && !state.running && !state.waiting) items.unshift(NarutoFX.ramen(theme.fx.ramen));
+    list.replaceChildren(...items);
   }
   if (focusKey) document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
   fit();
@@ -609,6 +616,15 @@ function sound(event) {
   return invoke("play_sound", { theme: themeId, event }).catch(() => false);
 }
 
+// The same sound at most once per 1.5 s (several clones often spawn or finish together).
+const lastPlayed = new Map();
+function soundOnce(event) {
+  const t = lastPlayed.get(event) || 0;
+  if (Date.now() - t < 1500) return;
+  lastPlayed.set(event, Date.now());
+  sound(event);
+}
+
 async function notifyEvent(event, title, body) {
   const played = await sound(event);
   invoke("notify", { title, body, quiet: played }).catch(() => {});
@@ -628,11 +644,18 @@ function checkAlerts(st) {
       // one-shot transitions: a clone dispels, a mission completes
       const prev = lastStatus.get(id);
       lastStatus.set(id, x.status);
+      const F = theme.fx;
+      if (primed && !prev && isSub && x.status !== "done") {
+        if (F) NarutoFX.spawn(id, F.spawn);
+        soundOnce("spawn");
+      }
       if (primed && prev && prev !== x.status) {
         if (isSub && x.status === "done") {
           dispelled.set(id, Date.now());
-          sound("dispel");
+          if (F) NarutoFX.dispel(id, `${name} returns`);
+          soundOnce("dispel");
         } else if (!isSub && prev === "running" && x.status === "idle" && N.complete) {
+          if (F) NarutoFX.complete(id, F.complete);
           sound("complete");
         }
       }
@@ -646,7 +669,11 @@ function checkAlerts(st) {
       if (!kind) { alerted.delete(id); continue; }
       if (alerted.get(id) === kind) continue;
       alerted.set(id, kind);
-      if (primed) notifyEvent(event, title, body);
+      if (primed) {
+        notifyEvent(event, title, body);
+        if (theme.fx && event === "wait") NarutoFX.orders(theme.fx.wait);
+        if (theme.fx && event === "stuck") NarutoFX.genjutsu(id);
+      }
     }
   }
   for (const id of alerted.keys()) if (!seen.has(id)) alerted.delete(id);
@@ -675,8 +702,17 @@ async function applyTheme() {
     const local = await invoke("load_theme", { name: themeId });   // ~/.claude/agentwatch/themes/<id>/theme.json
     if (local) t = mergeTheme(t, JSON.parse(local));
   } catch {}
+  const wasOn = NarutoFX.on;
   theme = t;
   document.body.classList.toggle("theme-naruto", themeId === "naruto");
+  document.querySelector(".nfx-plate")?.remove();
+  if (theme.fx) {
+    NarutoFX.mount(panel);
+    $("theme").append(NarutoFX.plate());   // the headband plate becomes the theme button
+    if (!wasOn && primed) { setTimeout(() => NarutoFX.hello(theme.fx.hello), 50); sound("hello"); }
+  } else {
+    NarutoFX.unmount();
+  }
   const b = $("theme");
   b.setAttribute("aria-pressed", String(themeId !== "default"));
   b.title = themeId === "naruto" ? "Naruto mode: on" : "Naruto mode: off";

@@ -310,6 +310,168 @@ input.rename::placeholder { color: var(--fg-3); }
 @keyframes swirl { to { transform: rotate(360deg); } }
 .theme-naruto .stop.confirm { background: var(--stop); color: #001a2a; }
 
+/* ════════════ Naruto mode: animation layer ════════════ */
+/* Elements that are re-created every second take their phase from --ph (set per render),
+   so looping animations keep running smoothly instead of restarting. */
+.theme-naruto { --ph: 0s; --orange: #ff8a3d; --orange-2: #ffb15c; --navy: #1e2a44; }
+.theme-naruto #panel { position: relative; isolation: isolate; }
+.theme-naruto #panel > header, .theme-naruto #panel > section, .theme-naruto #panel > main { position: relative; z-index: 1; }
+
+/* headband: navy cloth band along the top + metal plate in the header */
+.theme-naruto #panel::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; z-index: 2;
+  background: linear-gradient(90deg, #13203a, #2b3d63 50%, #13203a);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.nfx-plate { width: 24px; height: 12px; flex: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+.theme-naruto #theme > svg { display: none; }
+.theme-naruto #theme:hover .nfx-plate { filter: drop-shadow(0 0 4px rgba(255, 138, 61, .9)); }
+.nfx-plate svg { width: 100%; height: 100%; display: block; }
+
+/* ambient: swirl watermark + drifting leaves */
+.nfx-ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.nfx-watermark { position: absolute; right: -40px; bottom: -40px; width: 220px; height: 220px; opacity: 0.07; animation: nfx-spin 60s linear infinite; }
+.nfx-watermark svg { width: 100%; height: 100%; stroke: var(--orange); }
+.nfx-leaf {
+  position: absolute; top: -24px; width: 14px; height: 14px; opacity: 0.55;
+  transform: scale(var(--s, 1));
+  animation-name: nfx-fall, nfx-sway; animation-timing-function: linear, ease-in-out;
+  animation-iteration-count: infinite, infinite; animation-direction: normal, alternate;
+}
+.nfx-leaf svg { width: 100%; height: 100%; fill: hsl(calc(95deg + var(--hue, 0) * 1deg), 55%, 48%); }
+@keyframes nfx-fall { from { top: -24px; } to { top: 110%; } }
+@keyframes nfx-sway { from { margin-left: -14px; rotate: -35deg; } to { margin-left: 14px; rotate: 40deg; } }
+@keyframes nfx-spin { to { transform: rotate(360deg); } }
+
+/* chakra flows through the gauges and the context bars */
+.theme-naruto .gauge .fill.lvl-ok, .theme-naruto .ctx i {
+  background: linear-gradient(90deg, #1f6fff, #4fb3ff 25%, #b9e6ff 35%, #4fb3ff 45%, #1f6fff 70%, #4fb3ff);
+  background-size: 200% 100%;
+  animation: nfx-chakra 2.2s linear infinite; animation-delay: calc(var(--ph) * -1);
+  box-shadow: 0 0 8px rgba(79, 179, 255, 0.75);
+}
+.theme-naruto .gauge .fill.lvl-warn { background: linear-gradient(90deg, #ff8a3d, #ffcf40); box-shadow: 0 0 8px rgba(255, 160, 60, .7); }
+.theme-naruto .gauge .fill.lvl-bad { background: linear-gradient(90deg, #ff3d3d, #ff8a3d); box-shadow: 0 0 8px rgba(255, 60, 60, .8); }
+@keyframes nfx-chakra { to { background-position: -200% 0; } }
+
+/* running agents: flickering chakra aura on the edge + soft orange glow */
+.theme-naruto .card.st-running { box-shadow: 0 0 0 1px rgba(255, 138, 61, 0.22), 0 0 14px -4px rgba(255, 138, 61, 0.55); }
+.theme-naruto .card.st-running::before {
+  width: 4px;
+  background: linear-gradient(180deg, #ffd27a, var(--orange), #ff4d1f, var(--orange), #ffd27a);
+  background-size: 100% 300%;
+  animation: nfx-flame 1.2s linear infinite; animation-delay: calc(var(--ph) * -1);
+  box-shadow: 0 0 10px 1px rgba(255, 120, 40, 0.8);
+}
+@keyframes nfx-flame { to { background-position: 0 -300%; } }
+
+/* shadow clones: translucent double behind the card + 影分身 tag */
+.theme-naruto .card.sub.st-running { box-shadow: 4px 4px 0 -1px rgba(255, 138, 61, 0.16), 0 0 12px -5px rgba(255, 138, 61, 0.6); }
+.clone-tag {
+  flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; padding: 0 4px; line-height: 15px;
+  border-radius: 3px; color: #1a0f00; background: var(--orange-2);
+}
+
+/* thinking: spinning shuriken feel on the swirl; waiting cards nudge you */
+.theme-naruto .kicon.k-think svg { animation: nfx-spin 1.6s linear infinite; animation-delay: calc(var(--ph) * -1); }
+.theme-naruto .card.st-waiting { animation: nfx-nudge 2.4s ease-in-out infinite; animation-delay: calc(var(--ph) * -1); box-shadow: 0 0 0 1px rgba(255, 207, 64, .45), 0 0 18px -4px rgba(255, 207, 64, .7); }
+@keyframes nfx-nudge { 0%, 82%, 100% { transform: none; } 86% { transform: translateX(-2px) rotate(-.4deg); } 90% { transform: translateX(2px) rotate(.4deg); } 94% { transform: translateX(-1px); } }
+.nfx-bubble {
+  position: relative; display: inline-block; margin: 6px 0 0 26px; padding: 3px 9px; border-radius: 10px;
+  font-weight: 800; font-size: 11.5px; color: #1a1200; background: #fff3c4;
+  box-shadow: 0 2px 0 rgba(0,0,0,.35);
+  animation: nfx-bob 1.4s ease-in-out infinite; animation-delay: calc(var(--ph) * -1);
+}
+.nfx-bubble::before { content: ""; position: absolute; left: -6px; top: 7px; border: 5px solid transparent; border-right-color: #fff3c4; border-left: 0; }
+@keyframes nfx-bob { 50% { transform: translateY(-2px); } }
+
+/* genjutsu (stuck / looping): red hypnotic rings drift over the card, slight wobble */
+.theme-naruto .card.h-bad::after, .theme-naruto .card.h-warn::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: repeating-radial-gradient(circle at 85% 40%, rgba(255, 50, 50, 0.08) 0 5px, transparent 5px 15px);
+  background-size: 200% 200%;
+  animation: nfx-ripple 3s linear infinite; animation-delay: calc(var(--ph) * -1);
+}
+.theme-naruto .card.h-warn::after { background: repeating-radial-gradient(circle at 85% 40%, rgba(255, 207, 64, 0.09) 0 6px, transparent 6px 14px); }
+@keyframes nfx-ripple { from { background-position: 0 0; } to { background-position: 28px 0; } }
+.theme-naruto .card.h-bad .title { animation: nfx-woozy 2.6s ease-in-out infinite; animation-delay: calc(var(--ph) * -1); display: inline-block; }
+@keyframes nfx-woozy { 50% { transform: skewX(-6deg); filter: hue-rotate(-20deg) blur(.3px); } }
+
+/* mission rank: stamped scroll badge */
+.theme-naruto .tag.rank { border-radius: 2px; font-family: var(--mono); transform: rotate(-3deg); box-shadow: 0 1px 0 rgba(0,0,0,.4); }
+.theme-naruto .tag.rank-S { background: linear-gradient(135deg, #ffe27a, #ffb000); animation: nfx-shine 2.5s ease-in-out infinite; animation-delay: calc(var(--ph) * -1); }
+@keyframes nfx-shine { 50% { filter: brightness(1.25) drop-shadow(0 0 4px #ffcf40); } }
+
+/* village at peace: ramen card */
+.nfx-ramen { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(255, 138, 61, 0.08); color: var(--fg-2); font-weight: 600; }
+.nfx-ramen .bowl { width: 54px; height: 40px; flex: none; }
+.nfx-ramen svg { width: 100%; height: 100%; overflow: visible; }
+.nfx-ramen .steam path { animation: nfx-steam 2.4s ease-in-out infinite; animation-delay: calc(var(--ph) * -1); }
+.nfx-ramen .steam path:nth-child(2) { animation-delay: calc(var(--ph) * -1 - .8s); }
+.nfx-ramen .steam path:nth-child(3) { animation-delay: calc(var(--ph) * -1 - 1.6s); }
+@keyframes nfx-steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+
+/* ── one-shot moments (overlay layer) ───── */
+.nfx-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+.nfx-layer > div { position: absolute; transform: translate(-50%, -50%); }
+
+.nfx-smoke { width: 130px; height: 86px; }
+.nfx-smoke svg { width: 100%; height: 100%; fill: rgba(235, 238, 245, 0.92); filter: drop-shadow(0 0 6px rgba(255,255,255,.4)); }
+.nfx-spawn .nfx-smoke { animation: nfx-puff-in 1.4s ease-out forwards; }
+.nfx-dispel .nfx-smoke { animation: nfx-puff-out 1.6s ease-out forwards; }
+.nfx-dispel .nfx-smoke.two { position: absolute; left: 0; top: 0; animation-delay: .12s; opacity: 0; transform: scale(.6) rotate(20deg); }
+@keyframes nfx-puff-in { 0% { opacity: 0; transform: scale(.2); } 25% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.5) translateY(-10px); } }
+@keyframes nfx-puff-out { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(2) translateY(-14px); } }
+
+.nfx-callout, .nfx-pop, .nfx-sub {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+  font-weight: 900; letter-spacing: .02em; color: #fff; text-align: center;
+  -webkit-text-stroke: 1px #3a1600; text-shadow: 0 2px 0 #3a1600, 0 0 10px rgba(255, 138, 61, .9);
+}
+.nfx-callout { font-size: 15px; color: var(--orange-2); animation: nfx-callout 1.5s ease-out forwards; }
+.nfx-pop { font-size: 26px; color: #fff; animation: nfx-pop 1.4s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+.nfx-sub { top: calc(50% + 24px); font-size: 11px; color: #ffe1c2; -webkit-text-stroke: 0; animation: nfx-callout 1.6s ease-out forwards; }
+@keyframes nfx-callout { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -80%); } }
+@keyframes nfx-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(-12deg); } 30% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) rotate(4deg); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -90%) scale(1); } }
+
+.nfx-burst-leaf { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; animation: nfx-scatter 1.5s ease-out forwards; }
+.nfx-burst-leaf svg { width: 100%; height: 100%; fill: #5fb04a; }
+@keyframes nfx-scatter { 0% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--a)) translateX(0); } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateX(90px) rotate(240deg); } }
+
+/* orders: a scroll unrolls across the top */
+.nfx-layer > .nfx-scroll {
+  left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 16px;
+  background: linear-gradient(180deg, #f8ecd0, #e9d3a3); color: #3a2200; border-radius: 3px; font-weight: 800; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0,0,0,.5), inset 0 0 0 1px rgba(90, 55, 10, .35);
+  animation: nfx-unroll 3.4s ease-out forwards;
+}
+.nfx-scroll::before, .nfx-scroll::after { content: ""; position: absolute; top: -3px; bottom: -3px; width: 8px; border-radius: 4px; background: linear-gradient(90deg, #7a2e14, #c9532a, #7a2e14); }
+.nfx-scroll::before { left: -5px; } .nfx-scroll::after { right: -5px; }
+.nfx-scroll .kanji { color: #b3261e; font-size: 14px; }
+@keyframes nfx-unroll { 0% { clip-path: inset(0 50% 0 50%); opacity: 1; } 18% { clip-path: inset(0 0 0 0); } 85% { opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; transform: translateX(-50%) translateY(-6px); } }
+
+/* Kai!: flash + seal */
+.nfx-layer > .nfx-flash { inset: 0; left: 0 !important; top: 0 !important; transform: none; background: radial-gradient(circle, rgba(255,255,255,.85), rgba(150, 210, 255, .3) 60%, transparent); animation: nfx-flash .45s ease-out forwards; }
+@keyframes nfx-flash { from { opacity: 1; } to { opacity: 0; } }
+.nfx-kai .seal { font: 900 44px "Hiragino Mincho ProN", serif; color: #fff; text-shadow: 0 0 14px #4fb3ff, 0 0 2px #003; animation: nfx-pop 1.2s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+
+/* genjutsu rings */
+.nfx-genjutsu i { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2px solid rgba(255, 50, 50, .8); animation: nfx-ring 1.8s ease-out forwards; }
+.nfx-genjutsu i:nth-child(2) { animation-delay: .25s; } .nfx-genjutsu i:nth-child(3) { animation-delay: .5s; }
+@keyframes nfx-ring { from { opacity: 1; transform: scale(.3); } to { opacity: 0; transform: scale(5); } }
+
+/* mission complete stamp */
+.nfx-stamp { text-align: center; color: #d62b1f; border: 3px solid #d62b1f; border-radius: 6px; padding: 2px 12px 4px; background: rgba(255, 240, 225, .9); box-shadow: 0 6px 18px rgba(0,0,0,.5); animation: nfx-stamp 2.4s cubic-bezier(.2, 1.4, .5, 1) forwards; }
+.nfx-stamp .big { font: 900 24px "Hiragino Mincho ProN", serif; letter-spacing: .08em; }
+.nfx-stamp .small { font-size: 9.5px; font-weight: 900; letter-spacing: .1em; white-space: nowrap; text-transform: uppercase; }
+@keyframes nfx-stamp { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.4) rotate(-14deg); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(.95) rotate(-8deg); } 20% { transform: translate(-50%, -50%) scale(1) rotate(-8deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1) rotate(-8deg); } }
+
+/* hello: giant swirl spin when Naruto mode switches on */
+.nfx-hello-swirl { width: 110px; height: 110px; animation: nfx-hello 1.9s ease-out forwards; }
+.nfx-hello-swirl svg { width: 100%; height: 100%; stroke: var(--orange); filter: drop-shadow(0 0 10px rgba(255, 138, 61, .9)); }
+.nfx-hello .nfx-callout { top: calc(50% + 62px); }
+@keyframes nfx-hello { 0% { opacity: 0; transform: scale(.2) rotate(-200deg); } 35% { opacity: 1; transform: scale(1) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4) rotate(40deg); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -42,16 +42,20 @@ for pair in wait:Ping stuck:Basso dispel:Pop complete:Hero stop:Tink; do
   ev="${pair%%:*}"; sys="/System/Library/Sounds/${pair#*:}.aiff"
   [ -e "$TD/sounds/$ev.aiff" ] || [ ! -f "$sys" ] || ln -s "$sys" "$TD/sounds/$ev.aiff"
 done
+sh "$REPO/scripts/make_voices.sh" "$TD/sounds" || true
 [ -f "$TD/README.txt" ] || cat > "$TD/README.txt" <<'TXT'
 Naruto mode: local theme files (never committed to the AgentWatch repo).
 
 sounds/<event>.<mp3|m4a|wav|aiff|caf>, one file per event:
+  hello     Naruto mode switched on
+  spawn     a shadow clone (subagent) appears                       e.g. "Kage Bunshin no Jutsu!"
   wait      an agent is awaiting your orders (permission prompt)   e.g. "Dattebayo!"
   stuck     an agent looks caught in a genjutsu (stuck / failing)
   dispel    a shadow clone (subagent) finished                      e.g. a poof
   complete  a session finished its mission (turn ended)
   stop      you pressed Kai! (stop)
-The .aiff files here are links to macOS system sounds; an .mp3 with the same name wins.
+Voice lines (.aiff) are generated with macOS Japanese text-to-speech; dispel is a system sound.
+Add your own <event>.mp3 to override any of them (an .mp3 wins over the .aiff).
 
 theme.json (optional): override any wording, e.g.
   { "chip": { "run": "clones out" }, "notify": { "wait": "{who}: Believe it! Orders needed" } }

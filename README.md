@@ -128,10 +128,31 @@ Click the swirl button in the header to switch it on. Everything maps to the Nar
 | Cost | Ryō spent, plus a **mission rank** per session: D < $0.50 ≤ C < $2 ≤ B < $5 ≤ A < $20 ≤ S |
 | Menu bar | 📜 orders waiting · 🌀 in genjutsu · 🍥 on duty |
 
-**Sounds.** The installer creates `~/.claude/agentwatch/themes/naruto/sounds/` with placeholder macOS sounds. To use your own, drop files named after the event next to them:
+**Animations.** All the artwork is original SVG drawn for AgentWatch:
+
+- **Always on:** leaves drift down the window, a slow swirl watermark turns, and chakra flows through the bars.
+  - **Running agents:** a flickering flame edge.
+  - **Shadow clones:** an after-image and a 影分身 tag.
+  - **Stuck agents:** red genjutsu ripples.
+  - **Waiting agents:** a nudge and a "We need you, Hokage!" bubble.
+  - **All idle:** a steaming ramen bowl.
+- **Big moments:**
+  - **Clone appears:** smoke puff and 「影分身の術!」.
+  - **Clone finishes:** **POOF!** with scattering leaves.
+  - **Orders needed:** a scroll unrolls 「火影様!」.
+  - **Stop:** a flash with a 解 seal.
+  - **Session done:** a 任務完了 stamp.
+  - **Mode switched on:** a giant spinning swirl.
+- Everything stays still if macOS *Reduce motion* is on.
+
+**Voices.** The installer generates Japanese voice lines with macOS's built-in text-to-speech: 「だってばよ!」, 「影分身の術!」, 「火影様!出番だってばよ!」, 「任務完了だってばよ!」, 「解!」. They're synthesized, not the show's actors.
+
+**Sounds.** Everything lives in `~/.claude/agentwatch/themes/naruto/sounds/`. To use real clips, drop files named after the event there (your files are never overwritten):
 
 | File | Plays when |
 |---|---|
+| `hello.mp3` | Naruto mode switches on |
+| `spawn.mp3` | a shadow clone appears (e.g. "Kage Bunshin no Jutsu!") |
 | `wait.mp3` | an agent is awaiting your orders (e.g. a "Dattebayo!" clip) |
 | `stuck.mp3` | an agent looks stuck |
 | `dispel.mp3` | a shadow clone finishes |
