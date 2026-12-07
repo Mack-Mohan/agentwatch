@@ -151,7 +151,7 @@ function stopButton(sid, aid, status) {
     if ((confirmUntil.get(key) || 0) > Date.now()) {
       confirmUntil.delete(key);
       sound("stop");
-      if (theme.fx) NarutoFX.kai(aid || sid);
+      if (theme.fx) { NarutoFX.kai(aid || sid); NarutoFX.cameo("stop", theme.fx.cameo?.stop); }
       invoke("stop_agent", { sessionId: sid, agentId: aid, cancel: false }).finally(poll);
     } else {
       confirmUntil.set(key, Date.now() + 3000);
@@ -646,16 +646,16 @@ function checkAlerts(st) {
       lastStatus.set(id, x.status);
       const F = theme.fx;
       if (primed && !prev && isSub && x.status !== "done") {
-        if (F) NarutoFX.spawn(id, F.spawn);
+        if (F) { NarutoFX.spawn(id, F.spawn); NarutoFX.cameo("spawn", F.cameo?.spawn); }
         soundOnce("spawn");
       }
       if (primed && prev && prev !== x.status) {
         if (isSub && x.status === "done") {
           dispelled.set(id, Date.now());
-          if (F) NarutoFX.dispel(id, `${name} returns`);
+          if (F) { NarutoFX.dispel(id, `${name} returns`); NarutoFX.cameo("dispel", F.cameo?.dispel); }
           soundOnce("dispel");
         } else if (!isSub && prev === "running" && x.status === "idle" && N.complete) {
-          if (F) NarutoFX.complete(id, F.complete);
+          if (F) { NarutoFX.complete(id, F.complete); NarutoFX.cameo("complete", F.cameo?.complete); }
           sound("complete");
         }
       }
@@ -671,8 +671,8 @@ function checkAlerts(st) {
       alerted.set(id, kind);
       if (primed) {
         notifyEvent(event, title, body);
-        if (theme.fx && event === "wait") NarutoFX.orders(theme.fx.wait);
-        if (theme.fx && event === "stuck") NarutoFX.genjutsu(id);
+        if (theme.fx && event === "wait") { NarutoFX.orders(theme.fx.wait); NarutoFX.cameo("wait", theme.fx.cameo?.wait); }
+        if (theme.fx && event === "stuck") { NarutoFX.genjutsu(id); NarutoFX.cameo("stuck", theme.fx.cameo?.stuck); }
       }
     }
   }
@@ -708,8 +708,12 @@ async function applyTheme() {
   document.querySelector(".nfx-plate")?.remove();
   if (theme.fx) {
     NarutoFX.mount(panel);
+    NarutoFX.loadImages((slot) => invoke("load_image", { theme: themeId, slot }));
     $("theme").append(NarutoFX.plate());   // the headband plate becomes the theme button
-    if (!wasOn && primed) { setTimeout(() => NarutoFX.hello(theme.fx.hello), 50); sound("hello"); }
+    if (!wasOn && primed) {
+      setTimeout(() => { NarutoFX.hello(theme.fx.hello); NarutoFX.cameo("hello", theme.fx.cameo?.hello); }, 400);
+      sound("hello");
+    }
   } else {
     NarutoFX.unmount();
   }

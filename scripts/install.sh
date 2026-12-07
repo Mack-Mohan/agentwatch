@@ -43,6 +43,24 @@ for pair in wait:Ping stuck:Basso dispel:Pop complete:Hero stop:Tink; do
   [ -e "$TD/sounds/$ev.aiff" ] || [ ! -f "$sys" ] || ln -s "$sys" "$TD/sounds/$ev.aiff"
 done
 sh "$REPO/scripts/make_voices.sh" "$TD/sounds" || true
+mkdir -p "$TD/images"
+[ -f "$TD/images/README.txt" ] || cat > "$TD/images/README.txt" <<'TXT'
+Character cameos for Naruto mode: your own images (never committed to the AgentWatch repo).
+Name a file after the slot: <slot>.png / .gif (animated works) / .webp / .jpg, max 3 MB.
+A transparent PNG or GIF of a character looks best.
+
+  hello     slides in when Naruto mode switches on
+  spawn     a shadow clone (subagent) appears
+  wait      an agent is awaiting your orders
+  stuck     an agent is caught in a genjutsu (stuck / looping)   e.g. itachi.png -> stuck.png
+  dispel    a clone finishes
+  complete  a session finishes its mission
+  stop      you press Kai!
+  mascot    always sits in the bottom-right corner, bobbing
+  idle      replaces the ramen bowl when the village is at peace
+
+Toggle Naruto mode off and on (headband button) to reload images.
+TXT
 [ -f "$TD/README.txt" ] || cat > "$TD/README.txt" <<'TXT'
 Naruto mode: local theme files (never committed to the AgentWatch repo).
 

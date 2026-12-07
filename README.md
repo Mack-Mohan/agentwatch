@@ -161,6 +161,22 @@ Click the swirl button in the header to switch it on. Everything maps to the Nar
 
 `.m4a`, `.wav`, `.aiff` and `.caf` work too. Voice clips and artwork from the show are copyrighted, so they stay on your machine and never belong in this repo.
 
+**Character cameos.** Put your own character images in `~/.claude/agentwatch/themes/naruto/images/`, named after a slot: `.png`, `.gif` (animated works), `.webp` or `.jpg`, up to 3 MB. A character then slides in with a caption when its event happens:
+
+| Slot | When |
+|---|---|
+| `hello` | Naruto mode switches on |
+| `spawn` | a shadow clone appears |
+| `wait` | an agent awaits your orders |
+| `stuck` | genjutsu (stuck or looping) |
+| `dispel` | a clone finishes |
+| `complete` | a session finishes |
+| `stop` | Kai! |
+| `mascot` | always in the corner |
+| `idle` | replaces the ramen bowl |
+
+AgentWatch ships no character art. Images stay on your machine.
+
 **Wording.** Any label can be overridden with `~/.claude/agentwatch/themes/naruto/theme.json`. The keys are the ones in `app/src/themes.js`:
 
 ```json

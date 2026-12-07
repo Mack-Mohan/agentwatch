@@ -58,6 +58,16 @@ const THEMES = {
       hello: "Naruto mode, dattebayo!",
       ramen: "The village is at peace. Ramen break 🍜",
       cloneTag: "影分身",
+      // Captions for character cameos (images you add to themes/naruto/images/).
+      cameo: {
+        hello: "Dattebayo!",
+        spawn: "Kage Bunshin no Jutsu!",
+        wait: "Hokage-sama, your orders?",
+        stuck: "You're trapped in my genjutsu.",
+        dispel: "Clone released.",
+        complete: "Mission complete!",
+        stop: "Kai!",
+      },
     },
     // Mission rank by session cost (USD): first threshold it meets.
     ranks: [[20, "S"], [5, "A"], [2, "B"], [0.5, "C"], [0, "D"]],

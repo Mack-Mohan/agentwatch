@@ -7,6 +7,10 @@ const NarutoFX = (() => {
   const SVGNS = "http://www.w3.org/2000/svg";
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let layer = null, ambient = null, on = false;
+  // Character images you add locally (themes/naruto/images/<slot>.*), as data: URLs.
+  const SLOTS = ["hello", "spawn", "wait", "stuck", "dispel", "complete", "stop", "mascot", "idle"];
+  let images = {};
+  let cameoUntil = 0;
 
   // ── original artwork ───────────────────────────────────────────
   const ART = {
@@ -51,8 +55,48 @@ const NarutoFX = (() => {
     panel.prepend(ambient);
     panel.append(layer);
   }
+  async function loadImages(load) {
+    const found = {};
+    await Promise.all(SLOTS.map(async (slot) => {
+      try { const url = await load(slot); if (typeof url === "string" && url.startsWith("data:image/")) found[slot] = url; } catch {}
+    }));
+    images = found;
+    mascot();
+  }
+
+  // A character that hangs out in the corner while Naruto mode is on.
+  function mascot() {
+    ambient?.querySelector(".nfx-mascot")?.remove();
+    if (!ambient || !images.mascot) return;
+    const m = document.createElement("div");
+    m.className = "nfx-mascot";
+    const img = document.createElement("img");
+    img.src = images.mascot;
+    img.alt = "";
+    m.append(img);
+    ambient.append(m);
+  }
+
+  // A character slides in from the side with a caption, then leaves.
+  // One at a time; skipped when there's no image for the slot.
+  function cameo(slot, caption) {
+    if (!on || !layer || reduce() || !images[slot] || Date.now() < cameoUntil) return false;
+    cameoUntil = Date.now() + 3200;
+    const c = document.createElement("div");
+    c.className = `nfx-cameo slot-${slot}`;
+    const img = document.createElement("img");
+    img.src = images[slot];
+    img.alt = "";
+    c.append(img);
+    if (caption) c.append(text("div", "nfx-cameo-cap", caption));
+    layer.append(c);
+    setTimeout(() => c.remove(), 3100);
+    return true;
+  }
+
   function unmount() {
     on = false;
+    images = {};
     ambient?.remove(); layer?.remove();
     ambient = layer = null;
   }
@@ -152,12 +196,19 @@ const NarutoFX = (() => {
   function ramen(line) {
     const box = document.createElement("div");
     box.className = "nfx-ramen";
-    box.append(node(ART.ramen, "bowl"), text("div", "line", line));
+    if (images.idle) {
+      const img = document.createElement("img");
+      img.src = images.idle; img.alt = ""; img.className = "bowl photo";
+      box.append(img);
+    } else {
+      box.append(node(ART.ramen, "bowl"));
+    }
+    box.append(text("div", "line", line));
     return box;
   }
 
   function plate() { return node(ART.plate, "nfx-plate"); }
   function shuriken(cls = "nfx-shuriken") { return node(ART.shuriken, cls); }
 
-  return { mount, unmount, spawn, dispel, orders, kai, genjutsu, complete, hello, ramen, plate, shuriken, get on() { return on; } };
+  return { mount, unmount, loadImages, cameo, spawn, dispel, orders, kai, genjutsu, complete, hello, ramen, plate, shuriken, get on() { return on; } };
 })();
