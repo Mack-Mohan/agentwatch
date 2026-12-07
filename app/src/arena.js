@@ -21,6 +21,44 @@ const NINJA = (scarf, flip) => `<svg viewBox="0 0 60 90" ${flip ? 'style="transf
 
 let state = null, prev = new Map(), primed = false;
 
+// ── scene playlist: your fight GIFs, crossfading in rotation ──────────
+const scenesEl = document.getElementById("scenes");
+const imgA = scenesEl.querySelector("img.a"), imgB = scenesEl.querySelector("img.b");
+let scenes = [], idleScene = null, sceneIdx = -1, front = imgA, shown = null, lastSwap = 0;
+const ROTATE_MS = 16000;
+
+async function loadScenes() {
+  try { scenes = (await invoke("arena_scenes", { theme: "naruto" })) || []; } catch { scenes = []; }
+  try {
+    const u = await invoke("load_image", { theme: "naruto", slot: "arena-idle" });
+    idleScene = typeof u === "string" && u.startsWith("data:image/") ? u : null;
+  } catch { idleScene = null; }
+  document.body.classList.toggle("has-scenes", scenes.length > 0);
+}
+
+// Crossfade to a new image (the two <img>s swap roles).
+function show(url) {
+  if (!url || url === shown) return;
+  const back = front === imgA ? imgB : imgA;
+  back.onload = () => { back.classList.add("on"); front.classList.remove("on"); front = back; };
+  back.src = url;
+  shown = url;
+  lastSwap = Date.now();
+}
+
+function nextScene() {
+  if (!scenes.length) return;
+  sceneIdx = (sceneIdx + 1) % scenes.length;
+  show(scenes[sceneIdx]);
+}
+
+function driveScenes(mode) {
+  if (!scenes.length) return;
+  if (mode === "idle" && idleScene) { show(idleScene); return; }
+  // fighting (or waiting): rotate through the fights
+  if (shown === idleScene || shown === null || Date.now() - lastSwap > ROTATE_MS) nextScene();
+}
+
 async function loadFighters() {
   for (const side of ["left", "right"]) {
     const body = document.querySelector(`.fighter.${side} .body`);
@@ -54,6 +92,7 @@ function apply(st) {
   const running = st.running || 0, waiting = st.waiting || 0, bad = st.unhealthy || 0;
   const mode = waiting ? "waiting" : running ? "fight" : "idle";
   stage.className = mode + (bad ? " genjutsu" : "");
+  driveScenes(mode);
   // more agents, faster fight
   stage.style.setProperty("--speed", `${Math.max(0.8, 1.9 - 0.18 * running).toFixed(2)}s`);
 
@@ -74,6 +113,6 @@ async function poll() {
 }
 
 loadFighters();
-poll();
+loadScenes().then(poll);
 setInterval(poll, 1000);
-setInterval(loadFighters, 30000);   // pick up new fighter images without a restart
+setInterval(() => { loadFighters(); loadScenes(); }, 60000);   // pick up new images without a restart

@@ -58,6 +58,22 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; w
 .poof b { position: absolute; inset: 0; display: grid; place-items: center; font: 900 20px -apple-system, sans-serif; color: #fff; -webkit-text-stroke: 1px #3a1600; }
 @keyframes poof { 0% { opacity: 0; transform: translateX(-50%) scale(.3); } 20% { opacity: 1; transform: translateX(-50%) scale(1.15); } 100% { opacity: 0; transform: translateX(-50%) scale(1.6) translateY(-16px); } }
 
+/* ── scene playlist (your fight GIFs) ───────── */
+#scenes { position: absolute; right: 90px; bottom: 0; width: 560px; height: 240px; display: none; }
+.has-scenes #scenes { display: block; }
+.has-scenes #ring { display: none; }          /* your scenes replace the stand-in ninjas */
+#scenes img {
+  position: absolute; right: 0; bottom: 0; max-width: 100%; max-height: 100%; height: 240px; width: auto;
+  object-fit: contain; object-position: right bottom; image-rendering: pixelated;
+  opacity: 0; transform: translateY(8px) scale(.98); transition: opacity 1.2s ease, transform 1.2s ease;
+  filter: drop-shadow(0 0 6px rgba(255, 138, 61, .55)) drop-shadow(0 3px 4px rgba(0, 0, 0, .6));
+}
+#scenes img.on { opacity: 1; transform: none; }
+#scenes .mark { left: auto; right: 160px; top: 40px; }
+.waiting #scenes .mark { opacity: 1; animation: hop .9s ease-in-out infinite; }
+.waiting #scenes img.on { filter: drop-shadow(0 0 10px rgba(255, 207, 64, .9)) grayscale(.3); }
+.idle #scenes img.on { animation: breathe 2.8s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }
 }

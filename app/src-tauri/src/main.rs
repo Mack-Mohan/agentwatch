@@ -177,6 +177,26 @@ fn load_image(theme: String, slot: String) -> Option<String> {
     None
 }
 
+/// Every image in themes/<theme>/images/arena/ (sorted by name, max 16, 3 MB each), as
+/// data: URLs: the arena's rotating playlist of fight scenes. Your own files only.
+#[tauri::command]
+fn arena_scenes(theme: String) -> Vec<String> {
+    let Some(dir) = theme_dir(&theme).map(|d| d.join("images").join("arena")) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
+    let mut files: Vec<std::path::PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect();
+    files.sort();
+    let mut out = vec![];
+    for f in files {
+        let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let mime = match ext.as_str() { "gif" => "image/gif", "png" => "image/png", "webp" => "image/webp", "jpg" | "jpeg" => "image/jpeg", _ => continue };
+        let Ok(meta) = std::fs::metadata(&f) else { continue };
+        if meta.len() > 3 * 1024 * 1024 { continue; }
+        if let Ok(bytes) = std::fs::read(&f) { out.push(format!("data:{mime};base64,{}", base64(&bytes))); }
+        if out.len() >= 16 { break; }
+    }
+    out
+}
+
 #[tauri::command]
 fn set_tray_theme(name: String) {
     if safe_id(&name) {
@@ -201,7 +221,7 @@ fn ensure_arena(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     let mon = main.current_monitor().ok().flatten().or_else(|| main.primary_monitor().ok().flatten())?;
     let wa = mon.work_area();
     let scale = mon.scale_factor();
-    let h = (150.0 * scale) as u32;
+    let h = (250.0 * scale) as u32;
     let w = tauri::WebviewWindowBuilder::new(app, "arena", tauri::WebviewUrl::App("arena.html".into()))
         .title("AgentWatch Arena")
         .transparent(true)
@@ -439,7 +459,7 @@ fn main() {
             if arena_enabled() { set_arena(app.handle(), true); }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename, load_theme, play_sound, set_tray_theme, load_image, toggle_arena])
+        .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename, load_theme, play_sound, set_tray_theme, load_image, toggle_arena, arena_scenes])
         .build(tauri::generate_context!())
         .expect("error while building AgentWatch")
         .run(|app, event| {
