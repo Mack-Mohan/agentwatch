@@ -30,6 +30,7 @@ A small always-on-top macOS window that shows every running **Claude Code** sess
 - **Rename** sessions and agents (double-click, or F2).
 - **Menu-bar icon** with live counts (◐ needs you · ⚠ stuck · ● running). Its menu lists every agent and your plan limits, and lets you show or hide the window.
 - Shows on every Space/desktop and over full-screen apps; pin on top, compact mode, solid/glass background.
+- **Naruto mode** 🍥: a fan theme. Subagents become shadow clones, permission prompts become orders from the Hokage, and context becomes chakra. Bring your own sound clips (see below).
 
 ## How it works
 
@@ -112,6 +113,38 @@ Health thresholds (in `daemon/agentwatchd.py`):
 | Bash / web / MCP tool running | 5 min | 20 min |
 | Other tool running | 2 min | 10 min |
 | No tool running, no events | 3 min (quiet) | 10 min |
+
+## Naruto mode
+
+Click the swirl button in the header to switch it on. Everything maps to the Naruto world:
+
+| AgentWatch | Naruto mode |
+|---|---|
+| Subagent | Shadow clone. When it finishes it **dispels** (💨) and returns its knowledge. |
+| Needs you (permission prompt) | Awaiting orders, Hokage! |
+| Stuck? · quiet · looping? · failing | Genjutsu? · meditating · tsukuyomi? · taking damage |
+| Stop | Kai! (release) |
+| Context window · plan limits | Chakra · chakra reserves ("restores in…") |
+| Cost | Ryō spent, plus a **mission rank** per session: D < $0.50 ≤ C < $2 ≤ B < $5 ≤ A < $20 ≤ S |
+| Menu bar | 📜 orders waiting · 🌀 in genjutsu · 🍥 on duty |
+
+**Sounds.** The installer creates `~/.claude/agentwatch/themes/naruto/sounds/` with placeholder macOS sounds. To use your own, drop files named after the event next to them:
+
+| File | Plays when |
+|---|---|
+| `wait.mp3` | an agent is awaiting your orders (e.g. a "Dattebayo!" clip) |
+| `stuck.mp3` | an agent looks stuck |
+| `dispel.mp3` | a shadow clone finishes |
+| `complete.mp3` | a session finishes its turn |
+| `stop.mp3` | you press Kai! |
+
+`.m4a`, `.wav`, `.aiff` and `.caf` work too. Voice clips and artwork from the show are copyrighted, so they stay on your machine and never belong in this repo.
+
+**Wording.** Any label can be overridden with `~/.claude/agentwatch/themes/naruto/theme.json`. The keys are the ones in `app/src/themes.js`:
+
+```json
+{ "chip": { "run": "clones out" }, "notify": { "wait": "{who}: Believe it! Orders needed" } }
+```
 
 ## Uninstall
 

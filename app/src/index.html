@@ -11,6 +11,9 @@
     <header id="bar" data-tauri-drag-region>
       <div id="summary" data-tauri-drag-region role="status" aria-atomic="true"></div>
       <span class="spacer" data-tauri-drag-region></span>
+      <button id="theme" class="icon" aria-label="Naruto mode" aria-pressed="false" title="Naruto mode: off">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 8.2a.9.9 0 1 1 .9.9 2 2 0 0 1-2-2A3 3 0 0 1 9.9 4a4 4 0 0 1 4 4 5 5 0 0 1-5 5 6 6 0 0 1-6-6"/></svg>
+      </button>
       <button id="glass" class="icon" aria-label="Glass background" aria-pressed="false" title="Glass background (off = solid)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 2v12M8 5h4.5M8 8h6M8 11h4.5"/></svg>
       </button>
@@ -27,6 +30,7 @@
     <section id="usage" aria-label="Plan usage" data-tauri-drag-region></section>
     <main id="list" aria-label="Claude Code sessions"></main>
   </div>
+  <script src="themes.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

@@ -17,6 +17,9 @@ const store = {
 let compact = store.get("compact", false);
 let pinned = store.get("pinned", true);
 let glass = store.get("glass", false);
+let themeId = store.get("theme", "default");
+if (!THEMES[themeId]) themeId = "default";
+let theme = THEMES[themeId];
 
 /* ── tiny DOM helpers ─────────────────────────────────────────── */
 function el(tag, cls, text) {
@@ -90,11 +93,12 @@ const level = (pct) => (pct >= 90 ? "bad" : pct >= 70 ? "warn" : "ok");
 /* ── state shaping ────────────────────────────────────────────── */
 // What one card shows as its headline: kind (colour/icon), verb, text, age.
 function doing(x) {
-  if (x.status === "waiting") return { kind: "wait", verb: "Needs you", text: x.waiting.replace(/^permission: /, "approve "), cls: "waiting" };
-  if (x.status === "stopping") return { kind: "stop", verb: "Stopping", text: "at its next tool call…" };
-  if (x.status === "error") return { kind: "error", verb: "Error", text: x.target };
+  const V = theme.verb;
+  if (x.status === "waiting") return { kind: "wait", verb: V.wait, text: x.waiting.replace(/^permission: /, V.approve), cls: "waiting" };
+  if (x.status === "stopping") return { kind: "stop", verb: V.stop, text: V.stopText };
+  if (x.status === "error") return { kind: "error", verb: V.error, text: x.target };
   if (x.status === "running") {
-    if (x.tool_age == null) return { kind: "think", verb: "Thinking", text: x.tool ? `after ${x.tool} ${x.target}` : "", age: x.quiet };
+    if (x.tool_age == null) return { kind: "think", verb: V.think, text: x.tool ? `after ${x.tool} ${x.target}` : "", age: x.quiet };
     return { kind: x.kind || "other", verb: x.verb || "Using", text: `${x.target || x.tool}`, age: x.tool_age, title: `${x.tool} ${x.target}` };
   }
   return null;
@@ -103,7 +107,7 @@ function doing(x) {
 /* ── components ───────────────────────────────────────────────── */
 function kicon(kind) {
   const k = el("span", `kicon k-${kind}`);
-  k.append(svg(ICON[kind] || ICON.other));
+  k.append(svg(theme.icons[kind] || ICON[kind] || ICON.other));
   return k;
 }
 
@@ -127,7 +131,7 @@ function stopButton(sid, aid, status) {
   b.dataset.key = key;
   if (status === "stopping") {
     b.classList.add("cancel");
-    b.textContent = "Undo";
+    b.textContent = theme.stop.undo;
     b.setAttribute("aria-label", "Cancel stop request");
     b.onclick = (e) => { e.stopPropagation(); invoke("stop_agent", { sessionId: sid, agentId: aid, cancel: true }).finally(poll); };
     return b;
@@ -135,17 +139,18 @@ function stopButton(sid, aid, status) {
   const armed = (confirmUntil.get(key) || 0) > Date.now();
   if (armed) {
     b.classList.add("confirm");
-    b.append(svg(ICON.stop), "Stop?");
+    b.append(svg(ICON.stop), theme.stop.confirm);
     b.setAttribute("aria-label", "Confirm stop");
   } else {
     b.append(svg(ICON.stop));
     b.setAttribute("aria-label", aid ? "Stop this subagent" : "Stop this session’s turn");
-    b.title = aid ? "Stop subagent (at its next tool call)" : "Stop session turn (at its next tool call)";
+    b.title = `${theme.stop.label}: ${aid ? "subagent" : "session turn"} (at its next tool call)`;
   }
   b.onclick = (e) => {
     e.stopPropagation();
     if ((confirmUntil.get(key) || 0) > Date.now()) {
       confirmUntil.delete(key);
+      sound("stop");
       invoke("stop_agent", { sessionId: sid, agentId: aid, cancel: false }).finally(poll);
     } else {
       confirmUntil.set(key, Date.now() + 3000);
@@ -157,12 +162,13 @@ function stopButton(sid, aid, status) {
 }
 
 function healthTag(x) {
-  if (x.status === "waiting") return el("span", "tag waiting", "needs you");
-  if (x.status === "stopping") return el("span", "tag stopping", "stopping");
-  if (x.status === "error") return el("span", "tag error", "error");
-  if (x.status === "idle") return el("span", "tag idle", "idle");
+  const G = theme.tag;
+  if (x.status === "waiting") return el("span", "tag waiting", G.waiting);
+  if (x.status === "stopping") return el("span", "tag stopping", G.stopping);
+  if (x.status === "error") return el("span", "tag error", G.error);
+  if (x.status === "idle") return el("span", "tag idle", G.idle);
   if (x.health && x.health.level !== "ok") {
-    const t = el("span", `tag ${x.health.level}`, x.health.label);
+    const t = el("span", `tag ${x.health.level}`, theme.health[x.health.label] || x.health.label);
     t.title = x.health.why || "";
     return t;
   }
@@ -179,12 +185,12 @@ function meters(x, extra) {
     const fill = el("i", `lvl-${level(pct)}`);
     fill.style.width = `${pct}%`;
     bar.append(fill);
-    c.append("ctx", bar, el("b", null, `${pct}%`));
+    c.append(theme.ctx, bar, el("b", null, `${pct}%`));
     c.title = `Context ${tok(ctx.used)} / ${tok(ctx.size)}${ctx.estimated ? " (estimated)" : ""}`;
     m.append(c);
   } else if (x.tokens && x.tokens.ctx) {
     const c = el("span", "m");
-    c.append("ctx", el("b", null, tok(x.tokens.ctx)));
+    c.append(theme.ctx, el("b", null, tok(x.tokens.ctx)));
     c.title = "Current context size";
     m.append(c);
   }
@@ -245,7 +251,7 @@ function spendBlock(s) {
   const box = el("div", "spend");
 
   const hdr = el("div", "hdr");
-  hdr.append(segs.length > 1 ? "spend by agent" : "spend");
+  hdr.append(segs.length > 1 ? theme.spendBy : theme.spend);
   const r = el("span", "rate");
   r.append(sparkline(sp.burn), el("b", null, rateText(sp)));
   r.title = "Spend rate over the last 30 min (sampled every 30 s)";
@@ -365,7 +371,13 @@ function card(x, { sid, aid, isSub }) {
     tg.setAttribute("aria-label", `${label}, ${x.status}`);
   }
   const right = el("span", "right");
-  if (isSub && x.background) right.append(el("span", "tag bg", "bg"));
+  if (isSub && x.background) right.append(el("span", "tag bg", theme.tag.bg));
+  const rank = !isSub && missionRank(theme, x.cost);
+  if (rank) {
+    const r = el("span", `tag rank rank-${rank}`, `${rank}-rank`);
+    r.title = "Mission rank, by session cost";
+    right.append(r);
+  }
   const tag = healthTag(x);
   if (tag) right.append(tag);
   right.append(el("span", "elapsed", x.status === "done" ? `✓ ${dur(x.elapsed)}` : dur(x.elapsed)));
@@ -435,6 +447,14 @@ function sessionCard(s) {
     if (depth) sc.style.marginLeft = `${depth * 12}px`;
     c.append(sc);
   }
+  for (const a of done) {
+    const t = dispelled.get(a.id);
+    if (!t || Date.now() - t > POOF_MS) continue;
+    const p = el("div", "poof");
+    p.style.animationDelay = `-${Date.now() - t}ms`;   // survives the 1 s redraw without restarting
+    p.append(el("span", "cloud", "💨"), fmt(theme.notify.dispel || "{who} finished", { who: a.alias || a.type }));
+    c.append(p);
+  }
   const spend = spendBlock(s);
   if (spend) c.append(spend);
   if (done.length) {
@@ -444,7 +464,7 @@ function sessionCard(s) {
     b.dataset.key = key;
     b.setAttribute("aria-expanded", String(open.has(key)));
     const total = done.reduce((n, a) => n + (a.tokens?.total || 0), 0);
-    b.append(svg("M2.5 1 5.5 4 2.5 7", "0 0 8 8", "chev"), `✓ ${done.length} finished subagent${done.length > 1 ? "s" : ""}`, total ? ` · ${tok(total)} tok` : "");
+    b.append(svg("M2.5 1 5.5 4 2.5 7", "0 0 8 8", "chev"), fmt(theme.finished, { n: done.length, s: done.length > 1 ? "s" : "" }), total ? ` · ${tok(total)} tok` : "");
     b.onclick = () => { open.has(key) ? open.delete(key) : open.add(key); render(); };
     f.append(b);
     if (open.has(key)) {
@@ -464,7 +484,8 @@ function sessionCard(s) {
 function gauges(st) {
   const frag = [];
   const L = st.limits || {};
-  for (const [key, label] of [["five_hour", "5 hr"], ["seven_day", "Week"]]) {
+  for (const key of ["five_hour", "seven_day"]) {
+    const label = theme.gauge[key];
     const g = L[key];
     if (!g) continue;
     const row = el("div", "gauge");
@@ -476,16 +497,16 @@ function gauges(st) {
     bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-valuenow", String(g.pct));
     bar.setAttribute("aria-label", `${label} usage ${g.pct} percent, resets ${clock(g.resets_at)}`);
     const val = el("span", "val");
-    val.append(el("b", null, `${g.pct}%`), ` · resets ${until(g.resets_at)}`);
+    val.append(el("b", null, `${g.pct}%`), ` · ${theme.gauge.resets} ${until(g.resets_at)}`);
     val.title = `Resets ${clock(g.resets_at)}${g.age > 600 ? ` · data from ${ago(g.age)} ago` : ""}`;
     row.append(el("span", "lbl", label), bar, val);
     frag.push(row);
   }
   const tot = el("div", "totals");
-  const a = el("span"); a.append("open sessions ", el("b", null, `$${(st.cost || 0).toFixed(2)}`));
+  const a = el("span"); a.append(`${theme.cost} `, el("b", null, `$${(st.cost || 0).toFixed(2)}`));
   const b = el("span"); b.append(el("b", null, tok(st.tokens)), " tokens");
   const live = st.sessions.reduce((n, s) => n + s.agents.filter((x) => x.status !== "done").length, 0);
-  const c = el("span"); c.append(el("b", null, String(live)), " live subagents");
+  const c = el("span"); c.append(el("b", null, String(live)), ` ${theme.live}`);
   const d = el("span");
   d.style.marginLeft = "auto";
   d.style.display = "inline-flex"; d.style.alignItems = "center"; d.style.gap = "5px";
@@ -501,16 +522,18 @@ let state = null, offline = false;
 
 function renderSummary() {
   const chips = [];
-  if (offline) chips.push(["off", "daemon offline"]);
+  const C = theme.chip;
+  if (offline) chips.push(["off", C.off]);
   else if (state) {
-    if (state.waiting) chips.push(["wait", `${state.waiting} needs you`]);
-    if (state.unhealthy) chips.push(["bad", `${state.unhealthy} stuck?`]);
-    if (state.running) chips.push(["run", `${state.running} running`]);
-    else if (!state.waiting && !state.unhealthy) chips.push(["idle", "all idle"]);
+    if (state.waiting) chips.push(["wait", `${state.waiting} ${C.wait}`]);
+    if (state.unhealthy) chips.push(["bad", `${state.unhealthy} ${C.bad}`]);
+    if (state.running) chips.push(["run", `${state.running} ${C.run}`]);
+    else if (!state.waiting && !state.unhealthy) chips.push(["idle", C.idle]);
   }
-  const text = chips.map((c) => c[1]).join(", ");
+  const text = themeId + ":" + chips.map((c) => c[1]).join(", ");
   if (text === lastSummary) return;
   lastSummary = text;
+  summary.setAttribute("aria-label", chips.map((c) => c[1]).join(", "));
   summary.replaceChildren(...chips.map(([cls, t]) => {
     const c = el("span", `chip ${cls}`);
     const [n, ...rest] = t.split(" ");
@@ -538,7 +561,7 @@ function render(force = false) {
   } else if (state) {
     panel.classList.toggle("alert", state.waiting > 0);
     usage.replaceChildren(...gauges(state));
-    list.replaceChildren(...(state.sessions.length ? state.sessions.map(sessionCard) : [el("div", "empty", "No Claude Code sessions")]));
+    list.replaceChildren(...(state.sessions.length ? state.sessions.map(sessionCard) : [el("div", "empty", theme.empty)]));
   }
   if (focusKey) document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
   fit();
@@ -575,24 +598,60 @@ new ResizeObserver(() => fit()).observe(panel);
 
 // Banner once when something newly needs you or turns unhealthy (not on first load).
 const alerted = new Map();   // id -> alert kind already sent
+const lastStatus = new Map(); // id -> status at the previous poll
+const dispelled = new Map();  // subagent id -> time it finished (for the poof)
+const POOF_MS = 4000;
 let primed = false;
+
+// Theme sound for an event; resolves true if a sound file played.
+function sound(event) {
+  if (!theme.sounds) return Promise.resolve(false);
+  return invoke("play_sound", { theme: themeId, event }).catch(() => false);
+}
+
+async function notifyEvent(event, title, body) {
+  const played = await sound(event);
+  invoke("notify", { title, body, quiet: played }).catch(() => {});
+}
+
 function checkAlerts(st) {
   const seen = new Set();
+  const N = theme.notify;
   for (const s of st.sessions) {
     for (const x of [s, ...s.agents]) {
       const id = x.id;
       seen.add(id);
-      let kind = null, title = "", body = "";
-      const who = x === s ? (s.alias || s.project) : `${s.alias || s.project} › ${x.alias || x.type}`;
-      if (x.status === "waiting") { kind = "wait"; title = `${who} needs you`; body = x.waiting || "Waiting for input"; }
-      else if (x.status === "running" && x.health?.level === "bad") { kind = `bad:${x.health.label}`; title = `${who}: ${x.health.label}`; body = x.health.why || ""; }
+      const isSub = x !== s;
+      const name = isSub ? (x.alias || x.type) : (s.alias || s.project);
+      const who = isSub ? `${s.alias || s.project} › ${name}` : name;
+
+      // one-shot transitions: a clone dispels, a mission completes
+      const prev = lastStatus.get(id);
+      lastStatus.set(id, x.status);
+      if (primed && prev && prev !== x.status) {
+        if (isSub && x.status === "done") {
+          dispelled.set(id, Date.now());
+          sound("dispel");
+        } else if (!isSub && prev === "running" && x.status === "idle" && N.complete) {
+          sound("complete");
+        }
+      }
+
+      let kind = null, title = "", body = "", event = "";
+      if (x.status === "waiting") { kind = "wait"; event = "wait"; title = fmt(N.wait, { who }); body = x.waiting || "Waiting for input"; }
+      else if (x.status === "running" && x.health?.level === "bad") {
+        const label = theme.health[x.health.label] || x.health.label;
+        kind = `bad:${x.health.label}`; event = "stuck"; title = fmt(N.bad, { who, label }); body = x.health.why || "";
+      }
       if (!kind) { alerted.delete(id); continue; }
       if (alerted.get(id) === kind) continue;
       alerted.set(id, kind);
-      if (primed) invoke("notify", { title, body }).catch(() => {});
+      if (primed) notifyEvent(event, title, body);
     }
   }
   for (const id of alerted.keys()) if (!seen.has(id)) alerted.delete(id);
+  for (const id of lastStatus.keys()) if (!seen.has(id)) lastStatus.delete(id);
+  for (const [id, t] of dispelled) if (Date.now() - t > POOF_MS) dispelled.delete(id);
   primed = true;
 }
 
@@ -609,6 +668,28 @@ function applyGlass() {
 }
 $("glass").onclick = () => { glass = !glass; store.set("glass", glass); applyGlass(); };
 applyGlass();
+
+async function applyTheme() {
+  let t = THEMES[themeId] || THEMES.default;
+  try {
+    const local = await invoke("load_theme", { name: themeId });   // ~/.claude/agentwatch/themes/<id>/theme.json
+    if (local) t = mergeTheme(t, JSON.parse(local));
+  } catch {}
+  theme = t;
+  document.body.classList.toggle("theme-naruto", themeId === "naruto");
+  const b = $("theme");
+  b.setAttribute("aria-pressed", String(themeId !== "default"));
+  b.title = themeId === "naruto" ? "Naruto mode: on" : "Naruto mode: off";
+  invoke("set_tray_theme", { name: themeId }).catch(() => {});
+  lastSummary = "";
+  render();
+}
+$("theme").onclick = () => {
+  themeId = THEME_ORDER[(THEME_ORDER.indexOf(themeId) + 1) % THEME_ORDER.length];
+  store.set("theme", themeId);
+  applyTheme();
+};
+applyTheme();
 $("compact").onclick = () => { compact = !compact; store.set("compact", compact); render(); };
 $("pin").onclick = async () => {
   pinned = !pinned; store.set("pinned", pinned);

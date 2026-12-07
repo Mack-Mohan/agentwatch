@@ -93,19 +93,69 @@ fn rename(session_id: String, agent_id: Option<String>, name: String) -> Result<
 }
 
 /// macOS banner via osascript. Text goes in as argv, never spliced into the script.
+/// `quiet`: a theme sound already played, so skip the system "Glass" sound.
 #[tauri::command]
-fn notify(title: String, body: String) -> Result<(), String> {
+fn notify(title: String, body: String, quiet: Option<bool>) -> Result<(), String> {
     let clip = |s: String| s.chars().take(160).collect::<String>();
+    let script = if quiet.unwrap_or(false) {
+        "display notification (item 2 of argv) with title (item 1 of argv)"
+    } else {
+        "display notification (item 2 of argv) with title (item 1 of argv) sound name \"Glass\""
+    };
     std::process::Command::new("/usr/bin/osascript")
         .args([
             "-e", "on run argv",
-            "-e", "display notification (item 2 of argv) with title (item 1 of argv) sound name \"Glass\"",
+            "-e", script,
             "-e", "end run",
             &clip(title), &clip(body),
         ])
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------- themes
+
+static TRAY_THEME: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn theme_dir(name: &str) -> Option<std::path::PathBuf> {
+    if !safe_id(name) { return None; }
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    Some(Path::new(&home).join(".claude/agentwatch/themes").join(name))
+}
+
+/// The user's local overrides for a theme (theme.json), if any. Capped at 64 KB.
+#[tauri::command]
+fn load_theme(name: String) -> Option<String> {
+    let p = theme_dir(&name)?.join("theme.json");
+    let meta = std::fs::metadata(&p).ok()?;
+    if meta.len() > 64 * 1024 { return None; }
+    std::fs::read_to_string(p).ok()
+}
+
+/// Play themes/<theme>/sounds/<event>.<ext> with afplay. Returns whether a file was found.
+#[tauri::command]
+fn play_sound(theme: String, event: String) -> bool {
+    if !safe_id(&event) { return false; }
+    let Some(dir) = theme_dir(&theme) else { return false };
+    for ext in ["mp3", "m4a", "wav", "aiff", "aif", "caf"] {
+        let f = dir.join("sounds").join(format!("{event}.{ext}"));
+        if f.is_file() {
+            return std::process::Command::new("/usr/bin/afplay").arg(&f).spawn().is_ok();
+        }
+    }
+    false
+}
+
+#[tauri::command]
+fn set_tray_theme(name: String) {
+    if safe_id(&name) {
+        if let Ok(mut t) = TRAY_THEME.lock() { *t = name; }
+    }
+}
+
+fn naruto() -> bool {
+    TRAY_THEME.lock().map(|t| t.as_str() == "naruto").unwrap_or(false)
 }
 
 // ---------------------------------------------------------------- menu bar
@@ -151,7 +201,7 @@ fn agent_line(x: &serde_json::Value, name: &str, indent: &str) -> String {
         _ => "○",
     };
     let doing = match st {
-        "waiting" => format!("needs you: {}", x["waiting"].as_str().unwrap_or("")),
+        "waiting" => format!("{}: {}", if naruto() { "awaiting orders" } else { "needs you" }, x["waiting"].as_str().unwrap_or("")),
         "running" | "stopping" => {
             let base = format!("{} {}", x["verb"].as_str().unwrap_or(""), x["target"].as_str().unwrap_or(""));
             match x["health"]["label"].as_str() { Some(l) if !l.is_empty() => format!("{l} · {base}"), _ => base }
@@ -170,10 +220,12 @@ fn snapshot() -> Snap {
         None => return Snap { title: "–".into(), lines: vec!["Daemon not running".into()], limits: vec![] },
     };
     let n = |k: &str| v[k].as_u64().unwrap_or(0);
+    // Naruto mode: 📜 orders waiting · 🌀 caught in genjutsu · 🍥 on missions
+    let (gw, gb, gr) = if naruto() { ("📜", "🌀", "🍥") } else { ("◐", "⚠", "●") };
     let mut t = vec![];
-    if n("waiting") > 0 { t.push(format!("◐{}", n("waiting"))); }
-    if n("unhealthy") > 0 { t.push(format!("⚠{}", n("unhealthy"))); }
-    if n("running") > 0 { t.push(format!("●{}", n("running"))); }
+    if n("waiting") > 0 { t.push(format!("{gw}{}", n("waiting"))); }
+    if n("unhealthy") > 0 { t.push(format!("{gb}{}", n("unhealthy"))); }
+    if n("running") > 0 { t.push(format!("{gr}{}", n("running"))); }
 
     let mut lines = vec![];
     for s in v["sessions"].as_array().into_iter().flatten() {
@@ -186,14 +238,18 @@ fn snapshot() -> Snap {
             }
         }
     }
-    if lines.is_empty() { lines.push("No Claude Code sessions".into()); }
+    if lines.is_empty() { lines.push(if naruto() { "No ninja on duty" } else { "No Claude Code sessions" }.into()); }
 
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let mut limits = vec![];
-    for (key, label) in [("five_hour", "5-hour limit"), ("seven_day", "Weekly limit")] {
+    let nm = naruto();
+    let names = if nm { [("five_hour", "Chakra (5 h)"), ("seven_day", "Chakra reserve (week)")] }
+                else { [("five_hour", "5-hour limit"), ("seven_day", "Weekly limit")] };
+    for (key, label) in names {
         let l = &v["limits"][key];
         if let Some(p) = l["pct"].as_f64() {
-            let reset = l["resets_at"].as_i64().map(|r| format!(" · resets in {}", fmt_left(r - now))).unwrap_or_default();
+            let verb = if nm { "restores" } else { "resets" };
+            let reset = l["resets_at"].as_i64().map(|r| format!(" · {verb} in {}", fmt_left(r - now))).unwrap_or_default();
             limits.push(format!("{label}: {p:.0}%{reset}"));
         }
     }
@@ -241,7 +297,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             std::thread::sleep(Duration::from_secs(2));
             let snap = snapshot();
             let visible = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
-            let sig = format!("{}|{}|{}|{visible}", snap.title, snap.lines.join("\n"), snap.limits.join("\n"));
+            let sig = format!("{}|{}|{}|{visible}|{}", snap.title, snap.lines.join("\n"), snap.limits.join("\n"), naruto());
             if sig == last { continue; }
             last = sig;
             let (h, tray) = (handle.clone(), tray.clone());
@@ -287,7 +343,7 @@ fn main() {
             setup_tray(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename])
+        .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename, load_theme, play_sound, set_tray_theme])
         .build(tauri::generate_context!())
         .expect("error while building AgentWatch")
         .run(|app, event| {
