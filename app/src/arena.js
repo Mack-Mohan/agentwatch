@@ -28,7 +28,10 @@ let scenes = [], idleScene = null, sceneIdx = -1, front = imgA, shown = null, la
 const ROTATE_MS = 16000;
 
 async function loadScenes() {
-  try { scenes = (await invoke("arena_scenes", { theme: "naruto" })) || []; } catch { scenes = []; }
+  let list = [];
+  try { list = (await invoke("arena_scenes", { theme: "naruto" })) || []; } catch {}
+  if (list.length !== scenes.length) order = [];   // files added/removed: reshuffle
+  scenes = list;
   try {
     const u = await invoke("load_image", { theme: "naruto", slot: "arena-idle" });
     idleScene = typeof u === "string" && u.startsWith("data:image/") ? u : null;
@@ -36,19 +39,38 @@ async function loadScenes() {
   document.body.classList.toggle("has-scenes", scenes.length > 0);
 }
 
-// Crossfade to a new image (the two <img>s swap roles).
+// Crossfade to a new image (the two <img>s swap roles). Doesn't rely on the load event,
+// which never fires when an <img> gets the same src it already had.
 function show(url) {
   if (!url || url === shown) return;
   const back = front === imgA ? imgB : imgA;
-  back.onload = () => { back.classList.add("on"); front.classList.remove("on"); front = back; };
-  back.src = url;
   shown = url;
   lastSwap = Date.now();
+  back.removeAttribute("src");
+  back.src = url;
+  const swap = () => {
+    if (shown !== url) return;                  // a newer scene was requested meanwhile
+    back.classList.add("on");
+    front.classList.remove("on");
+    front = back;
+  };
+  let done = false;
+  const go = () => { if (!done) { done = true; swap(); } };
+  back.onload = go; back.onerror = go;
+  if (back.decode) back.decode().then(go, go);
+  setTimeout(go, 500);                          // never wait on events that may not come
 }
 
+// Shuffled playlist: every fight plays once per round, never the same one twice in a row.
+let order = [];
 function nextScene() {
   if (!scenes.length) return;
-  sceneIdx = (sceneIdx + 1) % scenes.length;
+  if (!order.length) {
+    order = scenes.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    if (order.length > 1 && order[0] === sceneIdx) order.push(order.shift());
+  }
+  sceneIdx = order.shift();
   show(scenes[sceneIdx]);
 }
 
