@@ -175,6 +175,16 @@ Click the swirl button in the header to switch it on. Everything maps to the Nar
 | `mascot` | always in the corner |
 | `idle` | replaces the ramen bowl |
 
+**Arena (battle strip).** Choose **Show Arena** in the menu-bar menu. A transparent, click-through strip appears along the bottom edge of your screen, on every desktop:
+
+- **Agents working:** two fighters dash in and clash with sparks.
+- **Waiting on you:** they freeze with a "!".
+- **Agent stuck:** the arena glows red.
+- **Clone finished:** a smoke puff.
+- **All idle:** they rest.
+
+The stand-ins are simple original ninjas. Add your own transparent GIFs or PNGs as `arena-left.*`, facing right, and `arena-right.*`, facing left.
+
 AgentWatch ships no character art. Images stay on your machine.
 
 **Wording.** Any label can be overridden with `~/.claude/agentwatch/themes/naruto/theme.json`. The keys are the ones in `app/src/themes.js`:

@@ -57,6 +57,8 @@ A transparent PNG or GIF of a character looks best.
   complete  a session finishes its mission
   stop      you press Kai!
   mascot    always sits in the bottom-right corner, bobbing
+  arena-left   fighter on the left of the battle strip (should face right), transparent GIF/PNG
+  arena-right  fighter on the right (should face left)
   idle      replaces the ramen bowl when the village is at peace
 
 Toggle Naruto mode off and on (headband button) to reload images.

@@ -81,7 +81,7 @@ const NarutoFX = (() => {
   // One at a time; skipped when there's no image for the slot.
   function cameo(slot, caption) {
     if (!on || !layer || reduce() || !images[slot] || Date.now() < cameoUntil) return false;
-    cameoUntil = Date.now() + 3200;
+    cameoUntil = Date.now() + 4400;
     const c = document.createElement("div");
     c.className = `nfx-cameo slot-${slot}`;
     const img = document.createElement("img");
@@ -90,7 +90,7 @@ const NarutoFX = (() => {
     c.append(img);
     if (caption) c.append(text("div", "nfx-cameo-cap", caption));
     layer.append(c);
-    setTimeout(() => c.remove(), 3100);
+    setTimeout(() => c.remove(), 4300);
     return true;
   }
 

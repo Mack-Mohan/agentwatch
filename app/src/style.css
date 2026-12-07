@@ -476,13 +476,17 @@ input.rename::placeholder { color: var(--fg-3); }
 .nfx-layer > .nfx-cameo {
   left: auto; top: auto; right: 0; bottom: 10px; transform: none;
   display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
-  animation: nfx-cameo 3s cubic-bezier(.2, 1.2, .4, 1) forwards;
+  animation: nfx-cameo 4.2s cubic-bezier(.2, 1.2, .4, 1) forwards;
 }
+/* framed "anime panel": works for full-scene GIFs and cut-out characters alike */
 .nfx-cameo img {
-  max-width: 150px; max-height: 170px; object-fit: contain; display: block;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .7)) drop-shadow(0 0 10px rgba(255, 138, 61, .45));
+  width: 250px; max-height: 190px; object-fit: cover; display: block;
+  border-radius: 10px; border: 2px solid var(--orange);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .75), 0 0 16px rgba(255, 138, 61, .55);
 }
-.nfx-cameo.slot-stuck img { filter: drop-shadow(0 6px 14px rgba(0,0,0,.7)) drop-shadow(0 0 14px rgba(255, 40, 40, .7)); }
+.nfx-cameo.slot-stuck img { border-color: #ff3b3b; box-shadow: 0 8px 22px rgba(0,0,0,.75), 0 0 22px rgba(255, 40, 40, .8); }
+.nfx-cameo.slot-wait img { border-color: #ffcf40; box-shadow: 0 8px 22px rgba(0,0,0,.75), 0 0 18px rgba(255, 207, 64, .7); }
+.nfx-layer > .nfx-cameo { right: 10px; bottom: 14px; }
 .nfx-cameo-cap {
   order: -1; margin-right: 18px; max-width: 220px; padding: 4px 10px; border-radius: 10px;
   font-weight: 800; font-size: 12px; color: #1a1200; background: #fff3c4; box-shadow: 0 2px 0 rgba(0,0,0,.4);

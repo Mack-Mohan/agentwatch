@@ -184,6 +184,68 @@ fn set_tray_theme(name: String) {
     }
 }
 
+// ---------------------------------------------------------------- arena
+
+fn arena_flag() -> Option<std::path::PathBuf> {
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    Some(Path::new(&home).join(".claude/agentwatch/arena_on"))
+}
+
+fn arena_enabled() -> bool { arena_flag().map(|p| p.exists()).unwrap_or(false) }
+
+/// The battle strip: a transparent, click-through window along the bottom edge of the
+/// screen (above the Dock), on every Space, above other windows.
+fn ensure_arena(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    if let Some(w) = app.get_webview_window("arena") { return Some(w); }
+    let main = app.get_webview_window("main")?;
+    let mon = main.current_monitor().ok().flatten().or_else(|| main.primary_monitor().ok().flatten())?;
+    let wa = mon.work_area();
+    let scale = mon.scale_factor();
+    let h = (150.0 * scale) as u32;
+    let w = tauri::WebviewWindowBuilder::new(app, "arena", tauri::WebviewUrl::App("arena.html".into()))
+        .title("AgentWatch Arena")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()
+        .ok()?;
+    let _ = w.set_size(tauri::PhysicalSize::new(wa.size.width, h));
+    let _ = w.set_position(PhysicalPosition::new(wa.position.x, wa.position.y + wa.size.height as i32 - h as i32));
+    let _ = w.set_ignore_cursor_events(true);
+    #[cfg(target_os = "macos")]
+    if let Ok(ptr) = w.ns_window() {
+        use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior as B};
+        let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+        ns.setCollectionBehavior(B::CanJoinAllSpaces | B::Stationary | B::FullScreenAuxiliary | B::IgnoresCycle);
+        ns.setLevel(25);
+        ns.setHasShadow(false);
+    }
+    Some(w)
+}
+
+fn set_arena(app: &AppHandle, on: bool) {
+    if let Some(p) = arena_flag() {
+        if on { let _ = std::fs::write(&p, b"1"); } else { let _ = std::fs::remove_file(&p); }
+    }
+    if on {
+        if let Some(w) = ensure_arena(app) { let _ = w.show(); }
+    } else if let Some(w) = app.get_webview_window("arena") {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
+fn toggle_arena(app: AppHandle) -> bool {
+    let on = !arena_enabled();
+    set_arena(&app, on);
+    on
+}
+
 fn naruto() -> bool {
     TRAY_THEME.lock().map(|t| t.as_str() == "naruto").unwrap_or(false)
 }
@@ -289,6 +351,7 @@ fn snapshot() -> Snap {
 fn build_menu(app: &AppHandle, snap: &Snap, visible: bool) -> tauri::Result<Menu<Wry>> {
     let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = vec![];
     items.push(Box::new(MenuItem::with_id(app, "toggle", if visible { "Hide Window" } else { "Show Window" }, true, None::<&str>)?));
+    items.push(Box::new(MenuItem::with_id(app, "arena", if arena_enabled() { "Hide Arena" } else { "Show Arena (battle strip)" }, true, None::<&str>)?));
     items.push(Box::new(PredefinedMenuItem::separator(app)?));
     for (i, l) in snap.lines.iter().take(20).enumerate() {
         items.push(Box::new(MenuItem::with_id(app, format!("agent-{i}"), l, true, None::<&str>)?));
@@ -316,7 +379,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(|app, ev| {
             let id = ev.id().as_ref();
-            if id == "toggle" { toggle_window(app) } else if id.starts_with("agent-") { show_window(app) }
+            if id == "toggle" { toggle_window(app) }
+            else if id == "arena" { set_arena(app, !arena_enabled()) }
+            else if id.starts_with("agent-") { show_window(app) }
         })
         .build(app)?;
 
@@ -327,7 +392,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             std::thread::sleep(Duration::from_secs(2));
             let snap = snapshot();
             let visible = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
-            let sig = format!("{}|{}|{}|{visible}|{}", snap.title, snap.lines.join("\n"), snap.limits.join("\n"), naruto());
+            let sig = format!("{}|{}|{}|{visible}|{}|{}", snap.title, snap.lines.join("\n"), snap.limits.join("\n"), naruto(), arena_enabled());
             if sig == last { continue; }
             last = sig;
             let (h, tray) = (handle.clone(), tray.clone());
@@ -371,9 +436,10 @@ fn main() {
                 }
             }
             setup_tray(app.handle())?;
+            if arena_enabled() { set_arena(app.handle(), true); }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename, load_theme, play_sound, set_tray_theme, load_image])
+        .invoke_handler(tauri::generate_handler![get_state, reveal, stop_agent, notify, rename, load_theme, play_sound, set_tray_theme, load_image, toggle_arena])
         .build(tauri::generate_context!())
         .expect("error while building AgentWatch")
         .run(|app, event| {
