@@ -26,6 +26,7 @@ A small always-on-top macOS window that shows every running **Claude Code** sess
 - **Health detection.** Each agent is marked *slow*, *stuck*, *looping* (the same action 4× in a row), *failing* (repeated tool errors) or *waiting on you* (a permission prompt). A desktop notification fires once when an agent starts waiting or turns unhealthy.
 - **Stop button** per session or subagent, with a two-step confirm and Undo.
 - **Plan usage:** 5-hour and weekly limit gauges with reset countdowns, session cost and context-window fill.
+- **Limit forecast:** a faint segment on each gauge shows where your current pace lands by the reset. If you're on course to hit 100% first, the gauge says when (e.g. "out ~14:20"). The 5-hour pace is how fast the limit's % rose over the last hour. The weekly pace is the average since the week began, so one busy afternoon doesn't predict running out.
 - **Token spend per agent:** a stacked bar and legend showing which agent used what share, plus a burn-rate sparkline and $/min.
 - **Rename** sessions and agents (double-click, or F2).
 - **Menu-bar icon** with live counts (◐ needs you · ⚠ stuck · ● running). Its menu lists every agent and your plan limits, and lets you show or hide the window.

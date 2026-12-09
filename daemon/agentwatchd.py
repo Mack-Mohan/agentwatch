@@ -35,6 +35,7 @@ AGENT_TOOLS = {"Agent", "Task"}
 lock = threading.Lock()
 sessions = {}
 limits = {}                   # five_hour / seven_day from the status line
+limit_hist = {}               # five_hour / seven_day -> deque of (t, pct) within the current reset window
 aliases = {}                  # id (session or agent) -> user-chosen display name
 token_files = {}              # path -> {"off", "ids", "in", "cw", "cr", "out", "ctx", "model"}
 
@@ -337,6 +338,73 @@ def handle_statusline(d):
     for k, v in (d.get("rate_limits") or {}).items():
         if isinstance(v, dict) and "used_percentage" in v:
             limits[k] = {"pct": v.get("used_percentage"), "resets_at": v.get("resets_at"), "seen": now()}
+            record_limit(k, v.get("used_percentage"), v.get("resets_at"), now())
+
+
+# ── plan-limit forecast ───────────────────────────────────────────────────
+# The status line gives each limit's used % (all usage, not only what AgentWatch
+# sees). We keep how it moved within the current reset window and project ahead.
+
+LIMIT_WINDOW = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
+LIMIT_LOOKBACK = {"five_hour": 3600}   # "recent pace" span. The weekly limit uses only the
+                                       # window average: a few busy hours projected over days
+                                       # would wrongly predict running out.
+HIST_EVERY = 300              # also record an unchanged % this often
+
+
+def same_window(a, b):
+    """Reset times within 5 minutes are the same window (tolerates recomputed timestamps)."""
+    return isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) < 300
+
+
+def record_limit(key, pct, resets_at, t):
+    if not isinstance(pct, (int, float)):
+        return
+    h = limit_hist.get(key)
+    if h is None or not same_window(h["resets_at"], resets_at):   # new reset window: start over
+        h = limit_hist[key] = {"resets_at": resets_at, "pts": deque(maxlen=2400)}
+    pts = h["pts"]
+    if not pts or pts[-1][1] != pct or t - pts[-1][0] >= HIST_EVERY:
+        pts.append((t, pct))
+
+
+def forecast(key, lim, t):
+    """Pace of a limit and where it lands: {"rate_h", "basis", "eta", "hits", "at_reset"}.
+
+    rate_h is % per hour. "recent" pace (5-hour only) = change over the last hour, once
+    15 minutes of history exist; otherwise the average since the window began, once a
+    tenth of the window has passed (None before that). Projections start from when the
+    % was last seen, so a stale reading does not slide forward with the clock.
+    eta is when 100% is reached at that pace (None if not climbing); hits says whether
+    that happens before the reset; at_reset is the projected % at the reset.
+    """
+    pct, resets_at, window = lim.get("pct"), lim.get("resets_at"), LIMIT_WINDOW.get(key)
+    if not isinstance(pct, (int, float)) or not isinstance(resets_at, (int, float)) or not window:
+        return None
+    if resets_at <= t:
+        return None
+    t = min(t, lim.get("seen") or t)                       # project from the last reading
+    left = resets_at - t
+    rate, basis = None, None
+    h = limit_hist.get(key)
+    lb = LIMIT_LOOKBACK.get(key)
+    if lb and h and same_window(h["resets_at"], resets_at) and h["pts"]:
+        last_t, last_p = h["pts"][-1]
+        old = next((p for p in h["pts"] if last_t - p[0] <= lb), None)
+        if old and last_t - old[0] >= lb / 4:
+            rate, basis = max(0.0, (last_p - old[1]) / (last_t - old[0])), "recent"
+    if rate is None:
+        elapsed = t - (resets_at - window)
+        if elapsed < window / 10:                          # too early in the window to judge
+            return None
+        rate, basis = pct / elapsed, "window"
+    eta = None
+    if pct >= 100:
+        eta = t
+    elif rate > 0:
+        eta = t + (100 - pct) / rate
+    return {"rate_h": round(rate * 3600, 2), "basis": basis, "eta": int(eta) if eta else None,
+            "hits": eta is not None and eta < resets_at, "at_reset": round(min(999, pct + rate * left))}
 
 
 # ── transcript token scanning ─────────────────────────────────────────────
@@ -553,7 +621,7 @@ def snapshot():
                 sv["ctx"] = {"pct": round(100 * sv["tokens"]["ctx"] / size), "used": sv["tokens"]["ctx"],
                              "size": size, "estimated": True}
             out.append(sv)
-        lim = {k: dict(v, age=int(t - v["seen"])) for k, v in limits.items()}
+        lim = {k: dict(v, age=int(t - v["seen"]), forecast=forecast(k, v, t)) for k, v in limits.items()}
         gb = burn(global_hist)
     order = {"waiting": 0, "stopping": 1, "running": 2, "error": 3, "idle": 4}
     out.sort(key=lambda s: (order.get(s["status"], 5), s["quiet"]))
@@ -614,7 +682,8 @@ STATE_FILE = os.path.join(BASE, "state.pickle")
 
 def save_state():
     with lock:
-        data = pickle.dumps({"sessions": sessions, "limits": limits, "global_hist": global_hist, "aliases": aliases})
+        data = pickle.dumps({"sessions": sessions, "limits": limits, "global_hist": global_hist, "aliases": aliases,
+                             "limit_hist": limit_hist})
     tmp = STATE_FILE + ".tmp"
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
         f.write(data)
@@ -629,6 +698,7 @@ def load_state():
         limits.update(d.get("limits") or {})
         global_hist.extend(d.get("global_hist") or [])
         aliases.update(d.get("aliases") or {})
+        limit_hist.update(d.get("limit_hist") or {})
     except Exception:
         pass
 

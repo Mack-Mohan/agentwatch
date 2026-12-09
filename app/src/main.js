@@ -470,13 +470,25 @@ function gauges(st) {
     const bar = el("div", "bar");
     const fill = el("div", `fill lvl-${level(g.pct)}`);
     fill.style.width = `${Math.min(100, g.pct)}%`;
+    const f = g.forecast;
+    if (f && f.at_reset > g.pct) {          // faint segment: where this pace lands by the reset
+      const proj = el("div", `proj lvl-${level(f.at_reset)}`);
+      proj.style.width = `${Math.min(100, f.at_reset)}%`;
+      bar.append(proj);
+    }
     bar.append(fill);
+    const pace = f ? `${f.basis === "recent" ? "last hour's" : "this window's average"} pace (${f.rate_h < 1 ? f.rate_h.toFixed(1) : Math.round(f.rate_h)}%/h)` : "";
+    const outText = f?.hits ? (g.pct >= 100 ? "limit reached" : `out ~${clock(f.eta)}`) : "";
     bar.setAttribute("role", "meter");
     bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-valuenow", String(g.pct));
-    bar.setAttribute("aria-label", `${label} usage ${g.pct} percent, resets ${clock(g.resets_at)}`);
+    bar.setAttribute("aria-label", `${label} usage ${g.pct} percent, resets ${clock(g.resets_at)}` +
+      (f ? (f.hits ? `, at this pace ${outText.replace("~", "around ")}` : `, about ${f.at_reset} percent by reset at this pace`) : ""));
     const val = el("span", "val");
-    val.append(el("b", null, `${g.pct}%`), ` · resets ${until(g.resets_at)}`);
-    val.title = `Resets ${clock(g.resets_at)}${g.age > 600 ? ` · data from ${ago(g.age)} ago` : ""}`;
+    if (f?.hits) val.append(el("b", null, `${g.pct}%`), " · ", el("span", "out", outText));
+    else val.append(el("b", null, `${g.pct}%`), ` · resets ${until(g.resets_at)}`);
+    val.title = `Resets ${clock(g.resets_at)}` +
+      (f ? (f.hits ? ` · at the ${pace} you hit 100% ~${clock(f.eta)}, ${ago(Math.max(0, Math.round(g.resets_at - f.eta)))} before the reset` : ` · at the ${pace}: ~${f.at_reset}% by reset`) : "") +
+      (g.age > 600 ? ` · data from ${ago(g.age)} ago` : "");
     row.append(el("span", "lbl", label), bar, val);
     frag.push(row);
   }
