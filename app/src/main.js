@@ -15,7 +15,6 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 let compact = store.get("compact", false);
-let pinned = store.get("pinned", true);
 let glass = store.get("glass", false);
 
 /* ── tiny DOM helpers ─────────────────────────────────────────── */
@@ -527,7 +526,6 @@ function render(force = false) {
   }
   const focusKey = document.activeElement?.dataset?.key;
   document.body.classList.toggle("compact", compact);
-  $("pin").setAttribute("aria-pressed", String(pinned));
   $("compact").setAttribute("aria-pressed", String(compact));
   renderSummary();
 
@@ -610,12 +608,5 @@ function applyGlass() {
 $("glass").onclick = () => { glass = !glass; store.set("glass", glass); applyGlass(); };
 applyGlass();
 $("compact").onclick = () => { compact = !compact; store.set("compact", compact); render(); };
-$("pin").onclick = async () => {
-  pinned = !pinned; store.set("pinned", pinned);
-  await win.setAlwaysOnTop(pinned).catch(() => {});
-  render();
-};
-// Pinned is the default and is set natively (above full-screen apps); only unpin here.
-if (!pinned) win.setAlwaysOnTop(false).catch(() => {});
 poll();
 setInterval(poll, 1000);

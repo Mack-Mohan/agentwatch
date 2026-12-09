@@ -81,8 +81,6 @@ button.icon {
 }
 button.icon:hover { background: var(--hover); color: var(--fg); }
 button.icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-#pin[aria-pressed="true"] { color: var(--fg); }
-#pin[aria-pressed="true"] svg { fill: currentColor; fill-opacity: 0.25; }
 #compact svg { transition: transform 160ms ease-out; }
 #compact[aria-pressed="true"] svg { transform: rotate(180deg); }
 #close:hover { color: var(--bad); }

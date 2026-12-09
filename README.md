@@ -29,7 +29,7 @@ A small always-on-top macOS window that shows every running **Claude Code** sess
 - **Token spend per agent:** a stacked bar and legend showing which agent used what share, plus a burn-rate sparkline and $/min.
 - **Rename** sessions and agents (double-click, or F2).
 - **Menu-bar icon** with live counts (◐ needs you · ⚠ stuck · ● running). Its menu lists every agent and your plan limits, and lets you show or hide the window.
-- Shows on every Space/desktop and over full-screen apps; pin on top, compact mode, solid/glass background.
+- Always on top and on every desktop Space; compact mode, solid/glass background. (It does not appear over other apps' full-screen Spaces.)
 
 ## How it works
 
@@ -101,7 +101,7 @@ Then read from `"$input"` instead of stdin.
 | Stop an agent | **Stop** on the card → **Stop?** to confirm. **Undo** cancels it until it takes effect. |
 | Rename | Double-click a title, or focus a card and press F2. Enter saves; an empty name resets it. |
 | Open transcript / terminal | Buttons on an expanded card |
-| Pin on top · compact · glass | Header buttons |
+| Compact · glass | Header buttons |
 | Hide / show the window | ✕ in the header hides it. Bring it back from the menu-bar icon or the Dock. ⌘Q quits. |
 | Move | Drag the header. The position is remembered. |
 
