@@ -84,6 +84,8 @@ function clock(ts) {
   const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return sameDay ? t : `${d.toLocaleDateString([], { weekday: "short" })} ${t}`;
 }
+// Session title: your rename, else Claude Code's own session title, else the folder.
+const sessionName = (x) => x.alias || x.name || x.project;
 const level = (pct) => (pct >= 90 ? "bad" : pct >= 70 ? "warn" : "ok");
 
 /* ── state shaping ────────────────────────────────────────────── */
@@ -321,14 +323,16 @@ function renameInput(x, isSub) {
   const inp = el("input", "rename");
   inp.type = "text";
   inp.maxLength = 60;
-  inp.value = x.alias || (isSub ? x.type : x.project);
-  inp.placeholder = isSub ? x.type : x.project;
+  inp.value = isSub ? (x.alias || x.type) : sessionName(x);
+  inp.placeholder = isSub ? x.type : (x.name || x.project);
   inp.setAttribute("aria-label", `Rename ${isSub ? "subagent" : "session"} (empty restores the default)`);
+  // Leaving the default untouched must not freeze it as a custom name.
+  const commit = () => finishEdit(true, !x.alias && inp.value.trim() === inp.placeholder ? "" : inp.value);
   inp.onkeydown = (e) => {
-    if (e.key === "Enter") { e.preventDefault(); finishEdit(true, inp.value); }
+    if (e.key === "Enter") { e.preventDefault(); commit(); }
     else if (e.key === "Escape") { e.preventDefault(); finishEdit(false); }
   };
-  inp.onblur = () => finishEdit(true, inp.value);
+  inp.onblur = commit;
   return inp;
 }
 
@@ -357,9 +361,9 @@ function card(x, { sid, aid, isSub }) {
     if (!isEditing) tg.append(el("span", "title", label), el("span", "subtitle", subt));
     tg.setAttribute("aria-label", `${label} subagent ${subt}, ${x.status}`);
   } else {
-    const label = x.alias || x.project;
+    const label = sessionName(x);
     if (!isEditing) tg.append(el("span", "title", label));
-    const sub = [x.alias ? x.project : "", x.name, x.model].filter(Boolean).join(" · ");
+    const sub = [label !== x.project ? x.project : "", x.alias && x.name !== x.alias ? x.name : "", x.model].filter(Boolean).join(" · ");
     if (sub && !isEditing) tg.append(el("span", "subtitle", sub));
     tg.setAttribute("aria-label", `${label}, ${x.status}`);
   }
@@ -593,7 +597,7 @@ function checkAlerts(st) {
       const id = x.id;
       seen.add(id);
       let kind = null, title = "", body = "";
-      const who = x === s ? (s.alias || s.project) : `${s.alias || s.project} › ${x.alias || x.type}`;
+      const who = x === s ? sessionName(s) : `${sessionName(s)} › ${x.alias || x.type}`;
       if (x.status === "waiting") { kind = "wait"; title = `${who} needs you`; body = x.waiting || "Waiting for input"; }
       else if (x.status === "running" && x.health?.level === "bad") { kind = `bad:${x.health.label}`; title = `${who}: ${x.health.label}`; body = x.health.why || ""; }
       if (!kind) { alerted.delete(id); continue; }

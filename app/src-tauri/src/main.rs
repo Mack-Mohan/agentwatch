@@ -177,7 +177,9 @@ fn snapshot() -> Snap {
 
     let mut lines = vec![];
     for s in v["sessions"].as_array().into_iter().flatten() {
-        let name = s["alias"].as_str().filter(|a| !a.is_empty()).or(s["project"].as_str()).unwrap_or("session");
+        let name = s["alias"].as_str().filter(|a| !a.is_empty())
+            .or(s["name"].as_str().filter(|n| !n.is_empty()))
+            .or(s["project"].as_str()).unwrap_or("session");
         lines.push(agent_line(s, name, ""));
         for a in s["agents"].as_array().into_iter().flatten() {
             if matches!(a["status"].as_str(), Some("running" | "waiting" | "stopping")) {

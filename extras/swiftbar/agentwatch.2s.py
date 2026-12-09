@@ -56,7 +56,7 @@ if not sessions:
     line("No Claude Code sessions", "idle")
 for s in sessions:
     st = s["status"]
-    line("%s %-22s %s" % (ICON.get(st, "?"), s["project"][:22], dur(s["elapsed"])), st,
+    line("%s %-22s %s" % (ICON.get(st, "?"), (s.get("alias") or s.get("name") or s["project"])[:22], dur(s["elapsed"])), st,
          "bash=/usr/bin/open param1=-a param2=Terminal param3=%s terminal=false" % s["cwd"])
     if s["prompt"]:
         line('   "%s"' % s["prompt"][:60])
