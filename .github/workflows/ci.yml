@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Python compiles (system python3)
-        run: /usr/bin/python3 -m py_compile daemon/agentwatchd.py scripts/configure_claude.py extras/swiftbar/agentwatch.2s.py
+        run: /usr/bin/python3 -m py_compile daemon/agentwatchd.py scripts/configure_claude.py scripts/configure_codex.py extras/swiftbar/agentwatch.2s.py
       - name: Shell syntax
         run: for f in hooks/*.sh scripts/*.sh; do sh -n "$f"; done
       - name: settings.json merge is idempotent and reversible

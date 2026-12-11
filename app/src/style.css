@@ -75,6 +75,13 @@ button { font: inherit; color: inherit; background: none; border: 0; text-align:
 .chip.off { color: var(--bad); }
 .spacer { flex: 1; align-self: stretch; }
 
+#views { display: flex; gap: 4px; padding: 0 10px 7px; }
+#views button { flex: 1; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; color: var(--fg-3); font-size: 11px; font-weight: 650; transition: background var(--fast), color var(--fast); }
+#views button:hover { background: var(--hover); color: var(--fg); }
+#views button[aria-selected="true"] { color: var(--fg); background: var(--hover); border-color: var(--line); }
+#views button[data-view="claude"][aria-selected="true"] { color: #f1b58a; background: rgba(206, 120, 64, .12); }
+#views button[data-view="codex"][aria-selected="true"] { color: #8edfc1; background: rgba(57, 172, 130, .12); }
+
 button.icon {
   width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
   color: var(--fg-3); transition: background var(--fast), color var(--fast);
@@ -134,6 +141,9 @@ button.icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; s
 .toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
 /* the title keeps its width; the subtitle gives way first */
 .title { font-weight: 650; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 48px; }
+.provider-badge { flex: none; font-size: 8px; line-height: 1; letter-spacing: .07em; font-weight: 800; padding: 4px 5px; border-radius: 4px; }
+.provider-claude { color: #f1b58a; background: rgba(206, 120, 64, .17); }
+.provider-codex { color: #8edfc1; background: rgba(57, 172, 130, .17); }
 .subtitle { flex: 1 100 auto; }
 .sub .title { font-size: 12px; font-weight: 600; }
 .subtitle { color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

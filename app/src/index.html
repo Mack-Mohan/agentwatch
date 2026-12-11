@@ -21,8 +21,13 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
     </header>
+    <nav id="views" role="tablist" aria-label="Agent provider view">
+      <button type="button" role="tab" data-view="claude">Claude</button>
+      <button type="button" role="tab" data-view="codex">Codex</button>
+      <button type="button" role="tab" data-view="all">All</button>
+    </nav>
     <section id="usage" aria-label="Plan usage" data-tauri-drag-region></section>
-    <main id="list" aria-label="Claude Code sessions"></main>
+    <main id="list" aria-label="Agent sessions"></main>
   </div>
   <script src="main.js"></script>
 </body>

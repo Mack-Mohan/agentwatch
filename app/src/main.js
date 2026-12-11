@@ -16,6 +16,7 @@ const store = {
 };
 let compact = store.get("compact", false);
 let glass = store.get("glass", false);
+let currentView = store.get("providerView", "claude");
 
 /* ── tiny DOM helpers ─────────────────────────────────────────── */
 function el(tag, cls, text) {
@@ -84,8 +85,10 @@ function clock(ts) {
   const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return sameDay ? t : `${d.toLocaleDateString([], { weekday: "short" })} ${t}`;
 }
-// Session title: your rename, else Claude Code's own session title, else the folder.
+// Session title: your rename, else the provider's title, else the folder.
 const sessionName = (x) => x.alias || x.name || x.project;
+// Older AgentWatch state may have a Codex transcript under a Claude ID.
+const sessionProvider = (x) => x.provider === "codex" || (x.transcript || "").includes("/.codex/sessions/") ? "codex" : "claude";
 const level = (pct) => (pct >= 90 ? "bad" : pct >= 70 ? "warn" : "ok");
 
 /* ── state shaping ────────────────────────────────────────────── */
@@ -246,10 +249,10 @@ function spendBlock(s) {
   const box = el("div", "spend");
 
   const hdr = el("div", "hdr");
-  hdr.append(segs.length > 1 ? "spend by agent" : "spend");
+  hdr.append(s.provider === "codex" ? (segs.length > 1 ? "tokens by agent" : "tokens") : (segs.length > 1 ? "spend by agent" : "spend"));
   const r = el("span", "rate");
   r.append(sparkline(sp.burn), el("b", null, rateText(sp)));
-  r.title = "Spend rate over the last 30 min (sampled every 30 s)";
+  r.title = `${s.provider === "codex" ? "Token use" : "Spend rate"} over the last 30 min (sampled every 30 s)`;
   hdr.append(r);
   box.append(hdr);
   if (segs.length < 2) return box;
@@ -363,6 +366,8 @@ function card(x, { sid, aid, isSub }) {
   } else {
     const label = sessionName(x);
     if (!isEditing) tg.append(el("span", "title", label));
+    const provider = sessionProvider(x);
+    tg.append(el("span", `provider-badge provider-${provider}`, provider === "codex" ? "CODEX" : "CLAUDE"));
     const sub = [label !== x.project ? x.project : "", x.alias && x.name !== x.alias ? x.name : "", x.model].filter(Boolean).join(" · ");
     if (sub && !isEditing) tg.append(el("span", "subtitle", sub));
     tg.setAttribute("aria-label", `${label}, ${x.status}`);
@@ -467,10 +472,9 @@ function sessionCard(s) {
 function gauges(st) {
   const frag = [];
   const L = st.limits || {};
-  for (const [key, label] of [["five_hour", "5 hr"], ["seven_day", "Week"]]) {
-    const g = L[key];
-    if (!g) continue;
+  for (const g of Object.values(L)) {
     const row = el("div", "gauge");
+    const label = g.label || "Usage";
     const bar = el("div", "bar");
     const fill = el("div", `fill lvl-${level(g.pct)}`);
     fill.style.width = `${Math.min(100, g.pct)}%`;
@@ -497,15 +501,21 @@ function gauges(st) {
     frag.push(row);
   }
   const tot = el("div", "totals");
-  const a = el("span"); a.append("open sessions ", el("b", null, `$${(st.cost || 0).toFixed(2)}`));
-  const b = el("span"); b.append(el("b", null, tok(st.tokens)), " tokens");
+  const a = el("span"), b = el("span");
+  if (currentView === "codex") a.append("Codex tokens ", el("b", null, tok(st.tokens)));
+  else {
+    a.append("Claude spend ", el("b", null, `$${(st.cost || 0).toFixed(2)}`));
+    b.append(el("b", null, tok(st.tokens)), " tokens");
+  }
   const live = st.sessions.reduce((n, s) => n + s.agents.filter((x) => x.status !== "done").length, 0);
   const c = el("span"); c.append(el("b", null, String(live)), " live subagents");
   const d = el("span");
   d.style.marginLeft = "auto";
   d.style.display = "inline-flex"; d.style.alignItems = "center"; d.style.gap = "5px";
-  d.append(sparkline(st.burn || []), el("b", null, st.usd_rate > 0 ? `${money(st.usd_rate)}/min` : "–"));
-  d.title = "Total spend rate across sessions, last 30 min";
+  const tokenRate = st.sessions.reduce((n, s) => n + (s.spend?.rate || 0), 0);
+  const rate = currentView === "codex" ? (tokenRate > 0 ? `${tok(tokenRate)}/min` : "idle") : (st.usd_rate > 0 ? `${money(st.usd_rate)}/min` : "–");
+  d.append(sparkline(st.burn || []), el("b", null, rate));
+  d.title = currentView === "codex" ? "Codex token rate across sessions, last 30 min" : "Claude spend rate across sessions, last 30 min";
   tot.append(a, b, c, d);
   frag.push(tot);
   return frag;
@@ -514,14 +524,52 @@ function gauges(st) {
 /* ── render loop ──────────────────────────────────────────────── */
 let state = null, offline = false;
 
+function scopedState() {
+  if (!state) return null;
+  const sessions = currentView === "all" ? state.sessions : state.sessions.filter((s) => sessionProvider(s) === currentView);
+  const targets = sessions.flatMap((s) => [s, ...s.agents]);
+  const live = targets.filter((x) => ["running", "stopping"].includes(x.status));
+  const limits = Object.fromEntries(Object.entries(state.limits || {}).filter(([key]) =>
+    currentView === "all" || (currentView === "codex" ? key.startsWith("codex") : !key.startsWith("codex"))));
+  if (currentView === "all") return { ...state, sessions, limits };
+  const sum = (fn) => sessions.reduce((n, s) => n + (fn(s) || 0), 0);
+  const burnLength = Math.max(0, ...sessions.map((s) => s.spend?.burn?.length || 0));
+  const burn = Array.from({ length: burnLength }, (_, i) => sessions.reduce((n, s) => n + (s.spend?.burn?.[i] || 0), 0));
+  return {
+    ...state,
+    sessions,
+    limits,
+    waiting: targets.filter((x) => x.status === "waiting").length,
+    running: live.length,
+    unhealthy: live.filter((x) => x.health?.level !== "ok").length,
+    cost: currentView === "claude" ? sum((s) => s.cost) : 0,
+    tokens: sessions.reduce((n, s) => n + (s.tokens?.total || 0) + s.agents.reduce((m, a) => m + (a.tokens?.total || 0), 0), 0),
+    burn,
+    usd_rate: currentView === "claude" ? sum((s) => s.spend?.usd_rate) : 0,
+  };
+}
+
+function renderViews() {
+  const counts = { claude: 0, codex: 0 };
+  for (const s of state?.sessions || []) counts[sessionProvider(s)]++;
+  for (const button of document.querySelectorAll("#views [data-view]")) {
+    const view = button.dataset.view;
+    const label = view === "all" ? "All" : view === "claude" ? "Claude" : "Codex";
+    button.textContent = view === "all" ? `${label} · ${counts.claude + counts.codex}` : `${label} · ${counts[view]}`;
+    button.setAttribute("aria-selected", String(view === currentView));
+    button.tabIndex = view === currentView ? 0 : -1;
+  }
+}
+
 function renderSummary() {
   const chips = [];
+  const scoped = scopedState();
   if (offline) chips.push(["off", "daemon offline"]);
-  else if (state) {
-    if (state.waiting) chips.push(["wait", `${state.waiting} needs you`]);
-    if (state.unhealthy) chips.push(["bad", `${state.unhealthy} stuck?`]);
-    if (state.running) chips.push(["run", `${state.running} running`]);
-    else if (!state.waiting && !state.unhealthy) chips.push(["idle", "all idle"]);
+  else if (scoped) {
+    if (scoped.waiting) chips.push(["wait", `${scoped.waiting} needs you`]);
+    if (scoped.unhealthy) chips.push(["bad", `${scoped.unhealthy} stuck?`]);
+    if (scoped.running) chips.push(["run", `${scoped.running} running`]);
+    else if (!scoped.waiting && !scoped.unhealthy) chips.push(["idle", "all idle"]);
   }
   const text = chips.map((c) => c[1]).join(", ");
   if (text === lastSummary) return;
@@ -537,12 +585,13 @@ function renderSummary() {
 function render(force = false) {
   if (editing && !force) {          // don't wipe the name field mid-typing
     renderSummary();
-    if (state && !offline) usage.replaceChildren(...gauges(state));
+    if (state && !offline) usage.replaceChildren(...gauges(scopedState()));
     return;
   }
   const focusKey = document.activeElement?.dataset?.key;
   document.body.classList.toggle("compact", compact);
   $("compact").setAttribute("aria-pressed", String(compact));
+  renderViews();
   renderSummary();
 
   if (offline) {
@@ -550,9 +599,12 @@ function render(force = false) {
     usage.replaceChildren();
     list.replaceChildren(el("div", "empty off", "agentwatchd isn’t reachable on 127.0.0.1:7777"));
   } else if (state) {
-    panel.classList.toggle("alert", state.waiting > 0);
-    usage.replaceChildren(...gauges(state));
-    list.replaceChildren(...(state.sessions.length ? state.sessions.map(sessionCard) : [el("div", "empty", "No Claude Code sessions")]));
+    const scoped = scopedState();
+    panel.classList.toggle("alert", scoped.waiting > 0);
+    usage.replaceChildren(...gauges(scoped));
+    const label = currentView === "all" ? "agent" : currentView === "codex" ? "Codex" : "Claude";
+    list.setAttribute("aria-label", `${label} sessions`);
+    list.replaceChildren(...(scoped.sessions.length ? scoped.sessions.map(sessionCard) : [el("div", "empty", `No ${label} sessions`)]));
   }
   if (focusKey) document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
   fit();
@@ -617,6 +669,9 @@ async function poll() {
 }
 
 $("close").onclick = () => win.hide(); // reopen from the menu-bar icon or the Dock; quit with ⌘Q
+for (const button of document.querySelectorAll("#views [data-view]")) {
+  button.onclick = () => { currentView = button.dataset.view; store.set("providerView", currentView); render(true); };
+}
 function applyGlass() {
   document.body.classList.toggle("glass", glass);
   $("glass").setAttribute("aria-pressed", String(glass));

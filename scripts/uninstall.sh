@@ -8,6 +8,7 @@ DEST="$HOME/.claude/agentwatch"
 PLIST="$HOME/Library/LaunchAgents/com.agentwatch.daemon.plist"
 
 python3 "$REPO/scripts/configure_claude.py" uninstall
+python3 "$REPO/scripts/configure_codex.py" uninstall
 launchctl unload "$PLIST" 2>/dev/null || true
 rm -f "$PLIST"
 pkill -f "AgentWatch.app/Contents/MacOS/agentwatch" 2>/dev/null || true
