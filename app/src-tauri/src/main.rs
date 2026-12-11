@@ -180,7 +180,10 @@ fn snapshot() -> Snap {
         let name = s["alias"].as_str().filter(|a| !a.is_empty())
             .or(s["name"].as_str().filter(|n| !n.is_empty()))
             .or(s["project"].as_str()).unwrap_or("session");
-        lines.push(agent_line(s, name, ""));
+        let transcript = s["transcript"].as_str().unwrap_or("");
+        let provider = if s["provider"].as_str() == Some("codex") || transcript.contains("/.codex/sessions/") { "Codex" } else { "Claude" };
+        let label = format!("{provider} · {name}");
+        lines.push(agent_line(s, &label, ""));
         for a in s["agents"].as_array().into_iter().flatten() {
             if matches!(a["status"].as_str(), Some("running" | "waiting" | "stopping")) {
                 let an = a["alias"].as_str().filter(|x| !x.is_empty()).or(a["type"].as_str()).unwrap_or("agent");
@@ -188,16 +191,18 @@ fn snapshot() -> Snap {
             }
         }
     }
-    if lines.is_empty() { lines.push("No Claude Code sessions".into()); }
+    if lines.is_empty() { lines.push("No agent sessions".into()); }
 
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let mut limits = vec![];
-    for (key, label) in [("five_hour", "5-hour limit"), ("seven_day", "Weekly limit")] {
-        let l = &v["limits"][key];
+    if let Some(limit_map) = v["limits"].as_object() {
+      for (_key, l) in limit_map {
         if let Some(p) = l["pct"].as_f64() {
+            let label = l["label"].as_str().unwrap_or("Usage limit");
             let reset = l["resets_at"].as_i64().map(|r| format!(" · resets in {}", fmt_left(r - now))).unwrap_or_default();
             limits.push(format!("{label}: {p:.0}%{reset}"));
         }
+      }
     }
     Snap { title: t.join(" "), lines, limits }
 }

@@ -15,6 +15,9 @@ Standard library only (macOS system python3.9). Listens on 127.0.0.1 only.
 import json
 import os
 import pickle
+import queue
+import shutil
+import subprocess
 import threading
 import time
 from collections import deque
@@ -68,7 +71,7 @@ KIND_VERB = {"read": "Reading", "edit": "Editing", "run": "Running", "search": "
 def tool_kind(tool):
     if tool in ("Read", "NotebookRead"):
         return "read"
-    if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+    if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"):
         return "edit"
     if tool in ("Bash", "PowerShell", "Monitor"):
         return "run"
@@ -101,6 +104,10 @@ def tool_target(tool, inp, cwd):
         arg = inp.get("query")
     elif tool in AGENT_TOOLS:
         arg = "%s: %s" % (inp.get("subagent_type") or "agent", inp.get("description") or "")
+    elif tool == "apply_patch":
+        patch = next((v for v in inp.values() if isinstance(v, str)), "")
+        match = re.search(r"\*\*\* (?:Update|Add|Delete) File: (.+)", patch)
+        arg = short_path(match.group(1).strip(), cwd) if match else patch
     else:
         arg = next((v for v in inp.values() if isinstance(v, str)), "")
     return trunc(arg, 70)
@@ -116,14 +123,16 @@ def new_target(**kw):
     t = now()
     d = {"status": "idle", "tool": "", "kind": "", "target": "", "tools": 0, "errors": 0,
          "started": t, "last": t, "ended": None, "recent": [], "results": deque(maxlen=6),
-         "beats": deque(), "open": {}, "stop": None, "waiting": "", "transcript": ""}
+         "beats": deque(), "open": {}, "stop": None, "waiting": "", "transcript": "",
+         "usage": {"in": 0, "cw": 0, "cr": 0, "out": 0, "total": 0, "ctx": 0, "calls": 0}}
     d.update(kw)
     return d
 
 
-def new_agent(aid, atype, desc="", transcript=""):
+def new_agent(aid, atype, desc="", transcript="", provider="claude"):
     return new_target(id=aid, type=atype or "agent", description=trunc(desc, 60), status="running",
-                      parent=None, depth=1, model="", background=False, transcript=transcript)
+                      parent=None, depth=1, model="", background=False, transcript=transcript,
+                      provider=provider)
 
 
 SLOTS = 7                     # categorical colours for subagents (slot 1 = main agent)
@@ -132,7 +141,7 @@ SLOTS = 7                     # categorical colours for subagents (slot 1 = main
 def add_agent(s, aid, atype, desc=""):
     used = {a.get("slot") for a in s["agents"].values()}
     slot = next((i for i in range(2, SLOTS + 2) if i not in used), 0)   # 0 = "Other"
-    a = s["agents"][aid] = new_agent(aid, atype, desc, agent_transcript(s, aid))
+    a = s["agents"][aid] = new_agent(aid, atype, desc, agent_transcript(s, aid), s.get("provider", "claude"))
     a["slot"] = slot
     return a
 
@@ -158,10 +167,15 @@ def agent_transcript(s, aid):
     return os.path.join(base[:-6], "subagents", "agent-%s.jsonl" % aid)
 
 
-def get_session(sid, cwd="", transcript=""):
+def provider_id(provider, sid):
+    """Keep session ids from different agent runtimes in separate namespaces."""
+    return sid if provider == "claude" else "%s_%s" % (provider, sid)
+
+
+def get_session(sid, cwd="", transcript="", provider="claude"):
     s = sessions.get(sid)
     if s is None:
-        s = new_target(id=sid, project=os.path.basename(cwd.rstrip("/")) or "?", cwd=cwd,
+        s = new_target(id=sid, provider=provider, project=os.path.basename(cwd.rstrip("/")) or "?", cwd=cwd,
                        prompt="", turn_started=None, agents={}, pending=[],
                        name="", model="", cost=None, ctx=None,
                        earlier={"weighted": 0, "total": 0, "n": 0}, hist=deque(maxlen=61))
@@ -198,15 +212,28 @@ def target_for(s, ev, create=True):
 
 # ── event handling ────────────────────────────────────────────────────────
 
-def handle(ev):
+def handle(ev, provider="claude"):
     name = ev.get("hook_event_name") or ""
     sid = ev.get("session_id")
     if not sid:
         return
+    transcript = ev.get("transcript_path") or ""
+    # Some Codex hook installations deliver through the generic endpoint.
+    # The transcript location is authoritative and prevents a second Claude
+    # record for the same Codex session.
+    if "/.codex/sessions/" in transcript:
+        provider = "codex"
+    sid = provider_id(provider, sid)
+    if provider == "codex":
+        for old_id, old in list(sessions.items()):
+            if old_id != sid and old.get("transcript") == transcript:
+                sessions.pop(old_id, None)
     if name == "SessionEnd":
         sessions.pop(sid, None)
         return
-    s = get_session(sid, ev.get("cwd") or "", ev.get("transcript_path") or "")
+    s = get_session(sid, ev.get("cwd") or "", transcript, provider)
+    if provider == "codex" and ev.get("model"):
+        s["model"] = ev["model"]
     touch(s)
     cwd = s["cwd"]
 
@@ -256,6 +283,34 @@ def handle(ev):
             for a in s["agents"].values():
                 if a.get("tool_use_id") == ev.get("tool_use_id") and not a["background"]:
                     finish_agent(a)
+    elif name == "PostModelRequest" and provider == "codex":
+        t = target_for(s, ev)
+        if ev.get("model"):
+            t["model"] = ev["model"]
+            if t is s:
+                s["model"] = ev["model"]
+        usage = ev.get("token_usage")
+        if isinstance(usage, dict):
+            u = t["usage"]
+            inp = int(usage.get("input_tokens") or 0)
+            cached = int(usage.get("cached_input_tokens") or 0)
+            write = int(usage.get("cache_write_input_tokens") or 0)
+            out = int(usage.get("output_tokens") or 0)
+            total = int(usage.get("total_tokens") or inp + out)
+            u["in"] += inp
+            u["cr"] += cached
+            u["cw"] += write
+            u["out"] += out
+            u["total"] += total
+            u["ctx"] = inp
+            u["calls"] += 1
+        if ev.get("status") == "failed":
+            t["errors"] += 1
+            t["last_error"] = now()
+            t["results"].append(False)
+            beat(t, "error")
+        elif ev.get("status") == "completed":
+            t["results"].append(True)
     elif name == "PermissionRequest":
         t = target_for(s, ev)
         msg = "permission: %s %s" % (tool_label(ev.get("tool_name") or "?"),
@@ -295,11 +350,16 @@ def handle(ev):
         s.update(status="error", target=trunc(ev.get("error") or "stopped with error", 70), tool="", kind="")
     elif name == "PreCompact":
         s.update(tool="", kind="plan", target="compacting context…")
+    elif name in ("Interrupt", "PostCompact"):
+        if name == "Interrupt":
+            s.update(status="idle", tool="", kind="", target="", waiting="", stop=None)
+            s["open"].clear()
 
 
-def gate_decision(ev):
+def gate_decision(ev, provider="claude"):
     """Answer for a synchronous PreToolUse: stop the agent if a stop was requested."""
-    s = sessions.get(ev.get("session_id"))
+    sid = ev.get("session_id")
+    s = sessions.get(provider_id(provider, sid)) if sid else None
     if not s:
         return {}
     aid = ev.get("agent_id")
@@ -315,7 +375,9 @@ def gate_decision(ev):
             return {"hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "permissionDecision": "deny",
                 "permissionDecisionReason": "STOPPED BY USER (AgentWatch). Stop now; do not call more tools."}}
-        return {"continue": False, "stopReason": "Stopped from AgentWatch"}
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": "Stopped from AgentWatch"}}
     return {}
 
 
@@ -324,7 +386,7 @@ def handle_statusline(d):
     if not sid:
         return
     ws = d.get("workspace") or {}
-    s = get_session(sid, d.get("cwd") or ws.get("current_dir") or "", d.get("transcript_path") or "")
+    s = get_session(sid, d.get("cwd") or ws.get("current_dir") or "", d.get("transcript_path") or "", "claude")
     s["name"] = trunc(d.get("session_name") or "", 40)
     s["model"] = (d.get("model") or {}).get("display_name") or s["model"]
     cost = (d.get("cost") or {}).get("total_cost_usd")
@@ -337,8 +399,8 @@ def handle_statusline(d):
         s["ctx"] = {"pct": cw.get("used_percentage"), "used": used, "size": cw["context_window_size"]}
     for k, v in (d.get("rate_limits") or {}).items():
         if isinstance(v, dict) and "used_percentage" in v:
-            limits[k] = {"pct": v.get("used_percentage"), "resets_at": v.get("resets_at"), "seen": now()}
-            record_limit(k, v.get("used_percentage"), v.get("resets_at"), now())
+            set_limit(k, v.get("used_percentage"), v.get("resets_at"), LIMIT_WINDOW.get(k),
+                      "5 hr" if k == "five_hour" else "Week")
 
 
 # ── plan-limit forecast ───────────────────────────────────────────────────
@@ -368,6 +430,13 @@ def record_limit(key, pct, resets_at, t):
         pts.append((t, pct))
 
 
+def set_limit(key, pct, resets_at, window, label):
+    t = now()
+    limits[key] = {"pct": pct, "resets_at": resets_at, "seen": t,
+                   "window": window, "label": label}
+    record_limit(key, pct, resets_at, t)
+
+
 def forecast(key, lim, t):
     """Pace of a limit and where it lands: {"rate_h", "basis", "eta", "hits", "at_reset"}.
 
@@ -378,7 +447,7 @@ def forecast(key, lim, t):
     eta is when 100% is reached at that pace (None if not climbing); hits says whether
     that happens before the reset; at_reset is the projected % at the reset.
     """
-    pct, resets_at, window = lim.get("pct"), lim.get("resets_at"), LIMIT_WINDOW.get(key)
+    pct, resets_at, window = lim.get("pct"), lim.get("resets_at"), lim.get("window") or LIMIT_WINDOW.get(key)
     if not isinstance(pct, (int, float)) or not isinstance(resets_at, (int, float)) or not window:
         return None
     if resets_at <= t:
@@ -405,6 +474,96 @@ def forecast(key, lim, t):
         eta = t + (100 - pct) / rate
     return {"rate_h": round(rate * 3600, 2), "basis": basis, "eta": int(eta) if eta else None,
             "hits": eta is not None and eta < resets_at, "at_reset": round(min(999, pct + rate * left))}
+
+
+def codex_app_server_request(method, request_id, timeout=12):
+    """Make one read-only JSON-RPC request through Codex's supported local app-server."""
+    executable = os.environ.get("CODEX_BIN") or shutil.which("codex")
+    if not executable:
+        return None
+    proc = subprocess.Popen([executable, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, universal_newlines=True, bufsize=1)
+    messages = queue.Queue()
+
+    def read_lines():
+        try:
+            for line in proc.stdout:
+                messages.put(line)
+        finally:
+            messages.put(None)
+
+    threading.Thread(target=read_lines, daemon=True).start()
+
+    def send(payload):
+        proc.stdin.write(json.dumps(payload) + "\n")
+        proc.stdin.flush()
+
+    def wait_response(expected):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                line = messages.get(timeout=max(0.05, deadline - time.time()))
+            except queue.Empty:
+                break
+            if line is None:
+                return None
+            try:
+                response = json.loads(line)
+            except ValueError:
+                continue
+            if response.get("id") == expected:
+                return response.get("result") if not response.get("error") else None
+        return None
+
+    try:
+        send({"method": "initialize", "id": 0,
+              "params": {"clientInfo": {"name": "agentwatch", "title": "AgentWatch", "version": "0.1.0"}}})
+        if wait_response(0) is None:
+            return None
+        send({"method": "initialized", "params": {}})
+        send({"method": method, "id": request_id, "params": {}})
+        return wait_response(request_id)
+    except (OSError, ValueError, BrokenPipeError):
+        return None
+    finally:
+        try:
+            proc.stdin.close()
+            proc.wait(timeout=2)
+        except Exception:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1)
+            except Exception:
+                proc.kill()
+
+
+def poll_codex_limits():
+    result = codex_app_server_request("account/rateLimits/read", 1)
+    if not isinstance(result, dict):
+        return
+    buckets = result.get("rateLimitsByLimitId") or {}
+    if not buckets and isinstance(result.get("rateLimits"), dict):
+        buckets = {result["rateLimits"].get("limitId") or "codex": result["rateLimits"]}
+    with lock:
+        for bucket, data in buckets.items():
+            if not isinstance(data, dict):
+                continue
+            for slot in ("primary", "secondary"):
+                item = data.get(slot)
+                if not isinstance(item, dict) or item.get("usedPercent") is None:
+                    continue
+                mins = item.get("windowDurationMins")
+                seconds = int(mins * 60) if isinstance(mins, (int, float)) else None
+                if seconds and 4 * 3600 <= seconds <= 6 * 3600:
+                    key, label = "codex_five_hour", "Codex 5 hr"
+                elif seconds and 6 * 86400 <= seconds <= 8 * 86400:
+                    key, label = "codex_seven_day", "Codex Week"
+                else:
+                    key = "codex_%s_%s" % (bucket, slot)
+                    label = "Codex %s · %s" % (bucket, slot)
+                    if mins:
+                        label += " (%sm)" % mins
+                set_limit(key, item.get("usedPercent"), item.get("resetsAt"), seconds, label)
 
 
 # ── transcript token scanning ─────────────────────────────────────────────
@@ -469,13 +628,15 @@ def scanner():
         with lock:
             jobs = []
             for s in sessions.values():
-                if s["transcript"]:
+                if s["transcript"] and s.get("provider", "claude") == "claude":
                     jobs.append(s["transcript"])
-                for a in s["agents"].values():
-                    if a["transcript"] and (a["status"] != "done" or a["transcript"] not in token_files
-                                            or now() - (a["ended"] or 0) < 10):
-                        jobs.append(a["transcript"])
-            needs_meta = [(a, a["transcript"]) for s in sessions.values() for a in s["agents"].values()
+                if s.get("provider", "claude") == "claude":
+                    for a in s["agents"].values():
+                        if a["transcript"] and (a["status"] != "done" or a["transcript"] not in token_files
+                                                or now() - (a["ended"] or 0) < 10):
+                            jobs.append(a["transcript"])
+            needs_meta = [(a, a["transcript"]) for s in sessions.values()
+                          if s.get("provider", "claude") == "claude" for a in s["agents"].values()
                           if a["transcript"] and (not a.get("meta_done") or a["status"] != "done")]
         for p in jobs:
             try:
@@ -560,6 +721,21 @@ def tokens_of(path):
             "model": st["model"]}
 
 
+def tokens_of_target(x, provider=None):
+    provider = provider or x.get("provider", "claude")
+    if provider == "codex":
+        u = x.get("usage") or {}
+        if not u.get("calls"):
+            return None
+        return {"in": u["in"], "cache_write": u["cw"], "cache_read": u["cr"], "out": u["out"],
+                "total": u["total"], "ctx": u["ctx"], "calls": u["calls"], "model": x.get("model", "")}
+    return tokens_of(x["transcript"]) if x.get("transcript") else None
+
+
+def weighted_for(tok, provider):
+    return (tok or {}).get("total", 0) if provider == "codex" else weighted(tok)
+
+
 def view(x, t, is_main):
     st = x["status"]
     if x.get("waiting"):
@@ -577,7 +753,7 @@ def view(x, t, is_main):
             "health": health(x, t), "waiting": x.get("waiting", ""),
             "beats": [[round(t - ts, 1), k] for ts, k in x["beats"] if t - ts <= BEAT_WINDOW],
             "recent": [[int(t - ts), txt] for ts, txt in x["recent"]],
-            "tokens": tokens_of(x["transcript"]) if x["transcript"] else None}
+            "tokens": tokens_of_target(x)}
 
 
 def snapshot():
@@ -587,18 +763,19 @@ def snapshot():
         for s in sessions.values():
             agents = sorted(s["agents"].values(), key=lambda a: a["started"])
             sv = view(s, t, True)
-            sv.update(id=s["id"], alias=aliases.get(s["id"], ""), project=s["project"], cwd=s["cwd"], prompt=s["prompt"],
+            sv.update(id=s["id"], provider=s.get("provider", "claude"), alias=aliases.get(s["id"], ""), project=s["project"], cwd=s["cwd"], prompt=s["prompt"],
                       transcript=s["transcript"], name=s["name"], model=s["model"],
                       cost=s["cost"], ctx=s["ctx"],
                       agents=[dict(view(a, t, False), id=a["id"], alias=aliases.get(a["id"], ""), type=a["type"], description=a["description"],
                                    parent=a["parent"], depth=a["depth"], background=a["background"],
                                    model=a["model"]) for a in agents])
-            segs = [{"id": s["id"], "label": aliases.get(s["id"]) or "main", "slot": 1, "weighted": round(weighted(sv["tokens"])),
+            provider = s.get("provider", "claude")
+            segs = [{"id": s["id"], "label": aliases.get(s["id"]) or "main", "slot": 1, "weighted": round(weighted_for(sv["tokens"], provider)),
                      "total": (sv["tokens"] or {}).get("total", 0), "status": sv["status"]}]
             other = {"id": "other", "label": "other", "slot": 0, "weighted": s["earlier"]["weighted"],
                      "total": s["earlier"]["total"], "n": s["earlier"]["n"], "status": "done"}
             for a, av in zip(agents, sv["agents"]):
-                w = round(weighted(av["tokens"]))
+                w = round(weighted_for(av["tokens"], provider))
                 av["slot"] = a.get("slot", 0)
                 if av["slot"]:
                     segs.append({"id": a["id"], "label": aliases.get(a["id"]) or a["type"], "desc": a["description"], "slot": av["slot"],
@@ -655,8 +832,8 @@ def prune():
             for aid in list(s["agents"]):
                 a = s["agents"][aid]
                 if a["status"] == "done" and t - (a["ended"] or t) > DONE_TTL:
-                    tk = tokens_of(a["transcript"]) if a["transcript"] else None
-                    s["earlier"]["weighted"] += weighted(tk)
+                    tk = tokens_of_target(a, s.get("provider", "claude"))
+                    s["earlier"]["weighted"] += weighted_for(tk, s.get("provider", "claude"))
                     s["earlier"]["total"] += (tk or {}).get("total", 0)
                     s["earlier"]["n"] += 1
                     del s["agents"][aid]
@@ -668,8 +845,9 @@ def prune():
 
 
 def session_weighted(s):
-    w = weighted(tokens_of(s["transcript"])) if s["transcript"] else 0
-    w += sum(weighted(tokens_of(a["transcript"])) for a in s["agents"].values() if a["transcript"])
+    provider = s.get("provider", "claude")
+    w = weighted_for(tokens_of_target(s, provider), provider)
+    w += sum(weighted_for(tokens_of_target(a, provider), provider) for a in s["agents"].values())
     return w + s["earlier"]["weighted"]
 
 
@@ -694,7 +872,32 @@ def load_state():
     try:
         with open(STATE_FILE, "rb") as f:
             d = pickle.load(f)
-        sessions.update(d.get("sessions") or {})
+        loaded = d.get("sessions") or {}
+        # Migrate early Codex integration IDs and collapse duplicate records
+        # created before IDs were namespaced. The transcript path is the
+        # durable provider signal for these older records.
+        migrated = {}
+        for sid, session in list(loaded.items()):
+            transcript = session.get("transcript", "")
+            is_codex = sid.startswith("codex:") or "/.codex/sessions/" in transcript
+            migrated_id = ("codex_" + sid.split(":", 1)[-1] if sid.startswith("codex:")
+                           else "codex_" + sid if is_codex and not sid.startswith("codex_") else sid)
+            if is_codex:
+                session["id"] = migrated_id
+                session["provider"] = "codex"
+            for target in [session, *session.get("agents", {}).values()]:
+                target.setdefault("usage", {"in": 0, "cw": 0, "cr": 0, "out": 0,
+                                              "total": 0, "ctx": 0, "calls": 0})
+            prior = migrated.get(migrated_id)
+            if prior:
+                prior_calls = prior.get("usage", {}).get("calls", 0)
+                this_calls = session.get("usage", {}).get("calls", 0)
+                if this_calls > prior_calls:
+                    migrated[migrated_id] = session
+            else:
+                migrated[migrated_id] = session
+        loaded = migrated
+        sessions.update(loaded)
         limits.update(d.get("limits") or {})
         global_hist.extend(d.get("global_hist") or [])
         aliases.update(d.get("aliases") or {})
@@ -767,12 +970,13 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self._send(400, json.dumps({"error": str(e)}))
         try:
-            if self.path in ("/event", "/gate"):
+            if self.path in ("/event", "/gate", "/codex_event", "/codex_gate"):
                 if os.environ.get("AGENTWATCH_LOG", "1") == "1":
                     log_event(raw)
                 with lock:
-                    handle(body)
-                    answer = gate_decision(body) if self.path == "/gate" else {}
+                    provider = "codex" if self.path.startswith("/codex_") else "claude"
+                    handle(body, provider)
+                    answer = gate_decision(body, provider) if self.path in ("/gate", "/codex_gate") else {}
                 return self._send(200, json.dumps(answer) if answer else "")
             if self.path == "/statusline":
                 with lock:
@@ -821,4 +1025,12 @@ if __name__ == "__main__":
     threading.Thread(target=loop, args=(prune, 15), daemon=True).start()
     threading.Thread(target=scanner, daemon=True).start()
     threading.Thread(target=loop, args=(sample, SAMPLE_EVERY), daemon=True).start()
+    def codex_limits_loop():
+        while True:
+            try:
+                poll_codex_limits()
+            except Exception:
+                pass
+            time.sleep(60)
+    threading.Thread(target=codex_limits_loop, daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
