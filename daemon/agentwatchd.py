@@ -16,6 +16,7 @@ import json
 import os
 import pickle
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -375,6 +376,8 @@ def gate_decision(ev, provider="claude"):
             return {"hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "permissionDecision": "deny",
                 "permissionDecisionReason": "STOPPED BY USER (AgentWatch). Stop now; do not call more tools."}}
+        if provider == "claude":
+            return {"continue": False, "stopReason": "Stopped from AgentWatch"}   # ends the turn
         return {"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny",
             "permissionDecisionReason": "Stopped from AgentWatch"}}
