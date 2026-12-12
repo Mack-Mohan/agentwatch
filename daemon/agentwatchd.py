@@ -397,10 +397,16 @@ def handle_statusline(d):
         cu = cw.get("current_usage") or {}
         used = sum(cu.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
         s["ctx"] = {"pct": cw.get("used_percentage"), "used": used, "size": cw["context_window_size"]}
+    # rate_limits come from API replies, so a session's reading is only as new as its last
+    # API call (its transcript's mtime). Idle sessions keep re-sending old readings.
+    try:
+        fresh = os.path.getmtime(d.get("transcript_path") or "")
+    except OSError:
+        fresh = 0
     for k, v in (d.get("rate_limits") or {}).items():
         if isinstance(v, dict) and "used_percentage" in v:
             set_limit(k, v.get("used_percentage"), v.get("resets_at"), LIMIT_WINDOW.get(k),
-                      "5 hr" if k == "five_hour" else "Week")
+                      "5 hr" if k == "five_hour" else "Week", fresh)
 
 
 # ── plan-limit forecast ───────────────────────────────────────────────────
@@ -411,6 +417,7 @@ LIMIT_WINDOW = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
 LIMIT_LOOKBACK = {"five_hour": 3600}   # "recent pace" span. The weekly limit uses only the
                                        # window average: a few busy hours projected over days
                                        # would wrongly predict running out.
+LIMIT_V = 2                   # bump to discard saved limit history
 HIST_EVERY = 300              # also record an unchanged % this often
 
 
@@ -430,9 +437,16 @@ def record_limit(key, pct, resets_at, t):
         pts.append((t, pct))
 
 
-def set_limit(key, pct, resets_at, window, label):
+def set_limit(key, pct, resets_at, window, label, fresh=None):
+    """fresh: when the reading was produced (None = just now). Every open Claude Code
+    session reports limits and idle ones repeat stale values, so an older reading never
+    replaces a newer one. A newer one always wins, even if lower (account switch, reset)."""
     t = now()
-    limits[key] = {"pct": pct, "resets_at": resets_at, "seen": t,
+    fresh = t if fresh is None else fresh
+    cur = limits.get(key)
+    if cur and fresh < (cur.get("fresh") or 0):
+        return
+    limits[key] = {"pct": pct, "resets_at": resets_at, "seen": t, "fresh": fresh,
                    "window": window, "label": label}
     record_limit(key, pct, resets_at, t)
 
@@ -861,7 +875,7 @@ STATE_FILE = os.path.join(BASE, "state.pickle")
 def save_state():
     with lock:
         data = pickle.dumps({"sessions": sessions, "limits": limits, "global_hist": global_hist, "aliases": aliases,
-                             "limit_hist": limit_hist})
+                             "limit_hist": limit_hist, "limit_v": LIMIT_V})
     tmp = STATE_FILE + ".tmp"
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
         f.write(data)
@@ -901,7 +915,8 @@ def load_state():
         limits.update(d.get("limits") or {})
         global_hist.extend(d.get("global_hist") or [])
         aliases.update(d.get("aliases") or {})
-        limit_hist.update(d.get("limit_hist") or {})
+        if d.get("limit_v") == LIMIT_V:   # history from before stale readings were filtered is mixed
+            limit_hist.update(d.get("limit_hist") or {})
     except Exception:
         pass
 
